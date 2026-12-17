@@ -53,6 +53,8 @@ module.exports = Object.freeze({
     ? path.resolve(process.env.PHOTO_DIR)
     : path.join(process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(rootDir, 'data'), 'photos'),
   port: integerFromEnv('PORT', 3000),
+  voteIndexRefreshHours: integerFromEnv('VOTE_INDEX_REFRESH_HOURS', 24),
+  voteIndexEnabled: booleanFromEnv('VOTE_INDEX_ENABLED', true),
   environment: process.env.NODE_ENV || 'development',
   databaseUrl: process.env.DATABASE_URL || databaseUrlFromParts(),
   databaseSsl: booleanFromEnv('DATABASE_SSL', process.env.NODE_ENV === 'production'),

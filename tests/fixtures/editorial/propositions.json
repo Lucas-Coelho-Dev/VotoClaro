@@ -1,7 +1,22 @@
 { "propositions": { "PEC 1/2027": {
-  "whatChanges": { "text": "Texto fictício de teste sobre o que muda.", "source": "Ementa oficial", "url": "https://www.camara.leg.br/exemplo" },
-  "affected": ["Grupo fictício A"],
-  "impact": [ { "text": "R$ 1 bi por ano (fictício)", "source": "Nota técnica de teste", "url": "https://www2.camara.leg.br/exemplo", "horizon": "LONGO", "date": "2027-01-10" } ],
+  "textAnalysed": { "label": "Texto final aprovado em 1º turno (fictício)", "url": "https://www.camara.leg.br/exemplo-texto", "date": "2027-05-20" },
+  "plainSummary": "Exemplo fictício: cria um benefício mensal para o grupo A, pago pela União.",
+  "mechanisms": [
+    { "type": "DINHEIRO_DIRETO", "provision": "art. 1º", "summary": "Benefício mensal fictício para o grupo A.", "selfExecuting": false, "dependsOn": ["REGULAMENTACAO", "ORCAMENTO"] }
+  ],
+  "groups": [
+    { "id": "grupo-a", "name": "Grupo fictício A", "size": { "text": "cerca de 1 milhão de pessoas", "year": 2026, "source": "Pesquisa fictícia", "url": "https://www.ibge.gov.br/exemplo" } },
+    { "id": "contribuintes", "name": "Contribuintes em geral" }
+  ],
+  "effects": [
+    { "group": "grupo-a", "dimension": "RENDA_E_CUSTO_DE_VIDA", "direction": "AUMENTA", "horizon": "CURTO", "text": "Renda maior para quem recebe (fictício).", "magnitude": "R$ 100 por mês", "grade": "B", "source": "Nota técnica fictícia", "url": "https://www2.camara.leg.br/exemplo-nota" },
+    { "group": "contribuintes", "dimension": "CONTAS_PUBLICAS", "direction": "AUMENTA", "horizon": "LONGO", "text": "Gasto permanente que pressiona o orçamento (fictício).", "grade": "C", "source": "Voto em separado fictício", "url": "https://www.camara.leg.br/exemplo-vts" }
+  ],
+  "costs": [ { "who": "União (orçamento federal)", "text": "R$ 1 bi por ano (fictício)", "grade": "B", "source": "Estimativa ADCT 113 fictícia", "url": "https://www2.camara.leg.br/exemplo-estimativa" } ],
+  "risks": [ { "text": "Pode não sair do papel sem regulamentação (fictício).", "grade": "C", "source": "Parecer fictício", "url": "https://www.camara.leg.br/exemplo-parecer" } ],
   "argumentFor": { "text": "Argumento fictício a favor.", "source": "Parecer do relator", "url": "https://www.camara.leg.br/exemplo-parecer" },
   "argumentAgainst": { "text": "Argumento fictício contra.", "source": "Voto em separado", "url": "https://www.camara.leg.br/exemplo-vts" },
-  "reviewedAt": "2027-03-01" } } }
+  "followUp": [ { "indicator": "Número de beneficiários pagos (fictício)", "source": "Portal da Transparência", "url": "https://portaldatransparencia.gov.br/exemplo", "checkAt": "2028-05-20" } ],
+  "review": { "analyst": "Analista Teste", "reviewer": "Revisora Teste", "reviewedAt": "2027-06-01",
+    "checklist": { "swapTest": true, "neutralLanguage": true, "symmetry": true, "noOverallVerdict": true, "factEstimateOpinionSeparated": true } }
+} } }

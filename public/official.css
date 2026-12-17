@@ -944,6 +944,19 @@ a { color: var(--violet); }
 .vote-line p { margin: 2px 0 0; }
 .vote-line small { font-size: 13px; }
 .vote-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.vote-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
+.vote-stats li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--paper); }
+.vote-stats strong { font-family: var(--display); font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.vote-stats span { color: var(--muted); font-size: 13px; line-height: 1.3; }
+.vote-line small { display: block; margin-top: 2px; color: var(--muted); }
+.vote-docs, .impact-list { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.vote-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; }
+.impact-block { margin-top: 4px; }
+.impact-effect { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; }
+.impact-dir { display: grid; place-items: center; width: 28px; height: 28px; border: 1.5px solid var(--ink); border-radius: 8px; font-weight: 800; background: #fff; }
+.impact-certainty { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--paper); font-size: 13px; color: var(--muted); }
+.impact-certainty strong { color: var(--ink); }
+
 
 /* Rodapé */
 .site-footer { background: var(--ink); color: #c9c5df; }

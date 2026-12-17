@@ -95,46 +95,102 @@ function promisesRow(promises) {
   };
 }
 
-function votesRow(candidate, legislative, legislativeState, propositions) {
+const DIMENSION_LABELS = {
+  RENDA_E_CUSTO_DE_VIDA: 'Renda e custo de vida',
+  TRABALHO: 'Trabalho',
+  SAUDE: 'Saúde',
+  EDUCACAO: 'Educação',
+  SEGURANCA: 'Segurança',
+  DIREITOS: 'Direitos',
+  AMBIENTE_E_CIDADE: 'Ambiente e cidade',
+  CONTAS_PUBLICAS: 'Contas públicas',
+};
+const DIRECTION_LABELS = { AUMENTA: 'aumenta', REDUZ: 'reduz', AMBIGUO: 'efeito incerto', SEM_EFEITO_ESPERADO: 'sem efeito esperado' };
+const HORIZON_LABELS = { CURTO: 'até 1 ano', MEDIO: '1 a 5 anos', LONGO: 'mais de 5 anos' };
+const GRADE_LABELS = {
+  A: 'medido em política já aplicada',
+  B: 'estimativa oficial',
+  C: 'argumento de parte interessada',
+  D: 'sem estimativa pública',
+};
+const DEPENDENCY_LABELS = { REGULAMENTACAO: 'regulamentação', ORCAMENTO: 'dinheiro no orçamento', ESTADOS_E_MUNICIPIOS: 'estados e municípios', OUTRA_LEI: 'outra lei' };
+
+// Grau de certeza do conjunto = o do elo mais fraco entre os efeitos publicados.
+function certainty(effects) {
+  const worst = effects.map((effect) => effect.grade).sort().at(-1);
+  return { A: 'alta', B: 'média', C: 'baixa', D: 'baixa' }[worst] || 'baixa';
+}
+
+function impactView(assessment) {
+  if (!assessment) return null;
+  const groups = new Map(assessment.groups.map((group) => [group.id, group]));
+  const dependsOn = [...new Set(assessment.mechanisms.flatMap((item) => item.dependsOn))];
+  return {
+    plainSummary: assessment.plainSummary,
+    textAnalysed: assessment.textAnalysed,
+    dependsOn: dependsOn.map((item) => DEPENDENCY_LABELS[item]),
+    groups: assessment.groups.map((group) => ({ name: group.name, size: group.size || null })),
+    effects: assessment.effects.map((effect) => ({
+      group: groups.get(effect.group).name,
+      dimension: DIMENSION_LABELS[effect.dimension],
+      direction: effect.direction,
+      directionLabel: DIRECTION_LABELS[effect.direction],
+      horizon: effect.horizon,
+      horizonLabel: HORIZON_LABELS[effect.horizon],
+      text: effect.text,
+      magnitude: effect.magnitude || null,
+      grade: effect.grade,
+      gradeLabel: GRADE_LABELS[effect.grade],
+      source: effect.source,
+      url: effect.url,
+    })),
+    costs: assessment.costs.map((cost) => ({ ...cost, gradeLabel: GRADE_LABELS[cost.grade] })),
+    costsSearched: assessment.costs.length ? [] : assessment.costsSearched,
+    risks: assessment.risks.map((risk) => ({ ...risk, gradeLabel: GRADE_LABELS[risk.grade] })),
+    argumentFor: assessment.argumentFor,
+    argumentAgainst: assessment.argumentAgainst,
+    followUp: assessment.followUp,
+    observed: assessment.observed,
+    certainty: certainty(assessment.effects),
+    reviewedAt: assessment.review.reviewedAt,
+  };
+}
+
+function votesRow(candidate, memberVotes, propositions) {
   if (!candidate.legislative) {
     return { state: 'NOT_APPLICABLE', summary: 'Sem votações: não exerce mandato no Congresso', items: [] };
   }
-  if (legislativeState === 'UNAVAILABLE' || !legislative) {
-    return { state: 'UNAVAILABLE', summary: 'Fonte oficial fora do ar agora; tente mais tarde', items: [] };
+  if (!memberVotes || memberVotes.state === 'UNAVAILABLE') {
+    return { state: 'UNAVAILABLE', summary: 'Índice de votações ainda não montado ou fonte fora do ar; tente mais tarde', items: [] };
   }
-  const votes = (legislative.activity?.recentVotes || []).filter((vote) => vote.matter).slice(0, 5);
-  if (!votes.length) {
-    // Só afirma "nenhuma votação" quando a fonte respondeu; sem resposta, diz que está indisponível.
-    const sourceAnswered = legislative.activity?.votesAvailable === true;
+  const criteria = 'Votações nominais em plenário sobre PEC, MP, PLP ou PL, mais recentes primeiro. Ninguém escolhe à mão quais aparecem.';
+  const brDate = (value) => String(value).slice(0, 10).split('-').reverse().join('/');
+  const period = memberVotes.period?.from ? `de ${brDate(memberVotes.period.from)} a ${brDate(memberVotes.period.to)}` : null;
+  if (!memberVotes.items.length) {
     return {
-      state: sourceAnswered ? 'EMPTY' : 'UNAVAILABLE',
-      summary: sourceAnswered ? 'Nenhuma votação nominal de PEC, MP, PLP ou PL no período consultado' : 'Fonte oficial de votações não respondeu agora; tente mais tarde',
+      state: 'EMPTY',
+      criteria,
+      period,
+      summary: 'Nenhum voto registrado em votação nominal de PEC, MP, PLP ou PL no período',
+      participation: memberVotes.participation,
       items: [],
     };
   }
+  const { participation, alignment } = memberVotes;
   return {
-    state: 'AVAILABLE',
-    criteria: 'Votações nominais em plenário sobre PEC, MP, PLP ou PL, mais recentes primeiro. Ninguém escolhe à mão quais aparecem.',
-    summary: `${votes.length} ${votes.length === 1 ? 'votação recente' : 'votações recentes'}`,
-    items: votes.map((vote) => {
-      const reviewed = propositions[vote.matter] || null;
-      return {
-        matter: vote.matter,
-        date: vote.date,
-        vote: vote.vote,
-        approved: vote.approved ?? null,
-        description: vote.description,
-        officialUrl: vote.officialUrl,
-        details: reviewed ? {
-          whatChanges: reviewed.whatChanges,
-          affected: reviewed.affected,
-          impact: reviewed.impact,
-          argumentFor: reviewed.argumentFor,
-          argumentAgainst: reviewed.argumentAgainst,
-          reviewedAt: reviewed.reviewedAt,
-        } : null,
-      };
-    }),
+    state: memberVotes.houseStatus === 'STALE' ? 'NOT_RECONFIRMED' : 'AVAILABLE',
+    criteria,
+    period,
+    builtAt: memberVotes.builtAt,
+    summary: participation
+      ? `Votou em ${participation.cast} de ${participation.total} votações nominais do período`
+      : `${memberVotes.items.length} votações recentes`,
+    participation,
+    alignment,
+    items: memberVotes.items.map((vote) => ({
+      ...vote,
+      impact: impactView(propositions[vote.matter]),
+    })),
   };
 }
 
@@ -187,21 +243,22 @@ function checksRow(checks) {
   };
 }
 
-function buildMandateCard(candidate, { editorial, legislative = null, legislativeState = 'NO_VERIFIED_MANDATE', now = new Date() }) {
+function buildMandateCard(candidate, { editorial, memberVotes = null, now = new Date() }) {
   const keys = personKeys(candidate);
   const mine = (items) => items.filter((item) => personMatches(item, keys));
   const rows = {
     office: officeRow(candidate),
     promises: promisesRow(mine(editorial.promises)),
-    votes: votesRow(candidate, legislative, legislativeState, editorial.propositions),
+    votes: votesRow(candidate, memberVotes, editorial.propositions),
     cases: casesRow(mine(editorial.cases)),
     checks: checksRow(mine(editorial.checks)),
     updated: {
       state: 'AVAILABLE',
       generatedAt: now.toISOString(),
-      legislativeFetchedAt: legislative?.source?.fetchedAt || null,
+      votesIndexedAt: memberVotes?.builtAt || null,
       sources: [
-        legislative?.source ? { name: legislative.source.name, url: legislative.source.url } : null,
+        candidate.legislative?.chamber === 'CAMARA' ? { name: 'Câmara dos Deputados: dados abertos de votações', url: 'https://dadosabertos.camara.leg.br/swagger/api.html' } : null,
+        candidate.legislative?.chamber === 'SENADO' ? { name: 'Senado Federal: dados abertos de votações', url: 'https://legis.senado.leg.br/dadosabertos/docs/' } : null,
         { name: 'Revisão editorial do VotoClaro (histórico público no Git)', url: 'https://github.com/Lucas-Coelho-Dev/VotoClaro/commits/main/editorial' },
       ].filter(Boolean),
     },
@@ -209,4 +266,4 @@ function buildMandateCard(candidate, { editorial, legislative = null, legislativ
   return { order: ROW_ORDER, rows };
 }
 
-module.exports = { buildMandateCard, personKeys, ROW_ORDER, STAGE_LABELS, VERDICT_LABELS };
+module.exports = { buildMandateCard, impactView, personKeys, ROW_ORDER, STAGE_LABELS, VERDICT_LABELS };

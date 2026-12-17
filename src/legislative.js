@@ -827,6 +827,8 @@ module.exports = {
   matterLabel,
   isRelevantMatter,
   senateVotes,
+  fetchJson,
+  mapWithConcurrency,
   publicDeputyProfile,
   publicSenatorProfile,
   LegislativeService,

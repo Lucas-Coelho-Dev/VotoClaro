@@ -11,6 +11,7 @@ const {
   store,
   synchronizer,
   legislativeService,
+  voteIndex,
   geographyService,
   governmentPlanService,
   assetHistoryService,
@@ -715,17 +716,13 @@ app.get('/api/v1/candidates/:id/mandate', heavyRateLimit, async (request, respon
     if (!snapshot) return;
     const candidate = snapshot.candidates.find((item) => item.id === request.params.id);
     if (!candidate) return response.status(404).json({ error: 'CANDIDATE_NOT_FOUND' });
-    let legislative = null;
-    let legislativeState = candidate.legislative ? 'AVAILABLE' : 'NO_VERIFIED_MANDATE';
-    if (candidate.legislative) {
-      try {
-        legislative = await legislativeService.get(candidate);
-      } catch {
-        legislativeState = 'UNAVAILABLE';
-      }
-    }
-    response.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
-    return response.json({ data: buildMandateCard(candidate, { editorial, legislative, legislativeState }) });
+    // Votos vêm do índice diário (sem consulta externa na hora); o card abre na mesma velocidade para todos.
+    const memberVotes = candidate.legislative
+      ? voteIndex.forMember(candidate.legislative.chamber, candidate.legislative.memberId)
+      : null;
+    if (memberVotes?.state === 'UNAVAILABLE' && config.voteIndexEnabled) voteIndex.ensureFresh();
+    response.setHeader('Cache-Control', memberVotes?.state === 'UNAVAILABLE' ? 'no-store' : 'public, max-age=300, stale-while-revalidate=1800');
+    return response.json({ data: buildMandateCard(candidate, { editorial, memberVotes }) });
   } catch (error) {
     return next(error);
   }

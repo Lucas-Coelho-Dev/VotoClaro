@@ -5,6 +5,7 @@ const {
   store,
   synchronizer,
   legislativeService,
+  voteIndex,
   governmentPlanSummaryService,
   initializeRuntime,
 } = require('./runtime');
@@ -13,6 +14,7 @@ let server;
 let timer;
 let snapshotRefreshTimer;
 let identityRefreshTimer;
+let voteIndexTimer;
 
 function refreshIdentityVault() {
   if (!config.identityVaultRefreshOnStart) return;
@@ -40,6 +42,14 @@ async function start() {
     console.log(`VotoClaro 2.0 disponível em http://localhost:${config.port}`);
     console.log(`Persistência: ${store.backend}`);
   });
+
+  // Índice de votações: carrega o último salvo e atualiza em segundo plano (diário por padrão).
+  if (config.voteIndexEnabled) {
+    await voteIndex.load();
+    voteIndex.ensureFresh();
+    voteIndexTimer = setInterval(() => voteIndex.ensureFresh(), 60 * 60 * 1000);
+    voteIndexTimer.unref();
+  }
 
   const hasPersistedSnapshot = Boolean(store.getSnapshot());
   if (hasPersistedSnapshot) setImmediate(refreshIdentityVault);
@@ -87,6 +97,7 @@ async function shutdown(signal) {
   if (timer) clearInterval(timer);
   if (snapshotRefreshTimer) clearInterval(snapshotRefreshTimer);
   if (identityRefreshTimer) clearInterval(identityRefreshTimer);
+  if (voteIndexTimer) clearInterval(voteIndexTimer);
   if (server) await new Promise((resolve) => server.close(resolve));
   await store.close();
   process.exit(0);

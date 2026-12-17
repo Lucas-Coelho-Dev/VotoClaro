@@ -719,6 +719,58 @@ function voteChip(vote) {
   return `<span class="vote-chip vote-${escapeHtml(value.toLowerCase().normalize('NFD').replace(/[^a-z]/g, ''))}">votou ${escapeHtml(value)}</span>`;
 }
 
+function ratio(item, label) {
+  if (!item) return '';
+  return `<li><strong>${formatNumber(item.same ?? item.cast)} de ${formatNumber(item.total)}</strong><span>${escapeHtml(label)}</span></li>`;
+}
+
+function orientationLine(orientations) {
+  const parts = [];
+  if (orientations?.party) parts.push(`${escapeHtml(orientations.party.who)}: ${escapeHtml(orientations.party.vote)}`);
+  if (orientations?.government) parts.push(`Governo: ${escapeHtml(orientations.government)}`);
+  if (orientations?.opposition) parts.push(`Oposição: ${escapeHtml(orientations.opposition)}`);
+  if (!parts.length) return '<div class="vote-line"><span>Orientação</span><p>Nenhuma orientação de liderança registrada nesta votação.</p></div>';
+  const partyMissing = !orientations.party ? '<small>O partido não tem orientação própria registrada aqui (pode ter votado dentro de um bloco).</small>' : '';
+  return `<div class="vote-line"><span>Orientação das lideranças</span><p>${parts.join('; ')}</p>${partyMissing}</div>`;
+}
+
+const DIRECTION_SYMBOLS = { AUMENTA: '↑', REDUZ: '↓', AMBIGUO: '?', SEM_EFEITO_ESPERADO: '=' };
+
+function impactHtml(impact) {
+  const effects = impact.effects.map((effect) => `<li class="impact-effect"><span class="impact-dir impact-${escapeHtml(effect.direction.toLowerCase())}" aria-hidden="true">${DIRECTION_SYMBOLS[effect.direction] || ''}</span><div><strong>${escapeHtml(effect.group)}</strong>, ${escapeHtml(effect.dimension.toLowerCase())}: ${escapeHtml(effect.directionLabel)} (${escapeHtml(effect.horizonLabel)})<p>${escapeHtml(effect.text)}${effect.magnitude ? ` <b>${escapeHtml(effect.magnitude)}</b>` : ''}</p><small>${escapeHtml(effect.gradeLabel)}: ${externalLink(effect.url, effect.source)}</small></div></li>`).join('');
+  const costs = impact.costs.length
+    ? impact.costs.map((cost) => `<li><strong>${escapeHtml(cost.who)}</strong>: ${escapeHtml(cost.text)} <small>${escapeHtml(cost.gradeLabel)}: ${externalLink(cost.url, cost.source)}</small></li>`).join('')
+    : `<li>Nenhuma das fontes consultadas identificou custo: ${impact.costsSearched.map((item) => externalLink(item.url, item.source)).join(', ')}</li>`;
+  const risks = impact.risks.length ? `<div class="vote-line"><span>Riscos apontados</span><ul class="impact-list">${impact.risks.map((risk) => `<li>${escapeHtml(risk.text)} <small>${escapeHtml(risk.gradeLabel)}: ${externalLink(risk.url, risk.source)}</small></li>`).join('')}</ul></div>` : '';
+  const followUp = impact.followUp.length ? `<div class="vote-line"><span>O que vamos conferir depois</span><ul class="impact-list">${impact.followUp.map((item) => `<li>${escapeHtml(item.indicator)}, em ${formatDate(item.checkAt, false)} (${externalLink(item.url, item.source)})</li>`).join('')}</ul></div>` : '';
+  const observed = impact.observed.length ? `<div class="vote-line"><span>O que já aconteceu</span><ul class="impact-list">${impact.observed.map((item) => `<li>${formatDate(item.date, false)}: ${escapeHtml(item.text)} (${externalLink(item.url, item.source)})</li>`).join('')}</ul></div>` : '';
+  return `<div class="impact-block">
+    <div class="vote-line"><span>Na prática</span><p>${escapeHtml(impact.plainSummary)}</p>${impact.dependsOn.length ? `<small>Só chega às pessoas depois de: ${escapeHtml(impact.dependsOn.join(', '))}.</small>` : ''}</div>
+    <div class="vote-line"><span>Quem sente e como</span><ul class="impact-list">${effects}</ul></div>
+    <div class="vote-line"><span>Quem paga</span><ul class="impact-list">${costs}</ul></div>
+    ${risks}
+    <div class="vote-sides">${sourcedLine('Argumento a favor', impact.argumentFor)}${sourcedLine('Argumento contra', impact.argumentAgainst)}</div>
+    ${followUp}${observed}
+    <p class="impact-certainty">Grau de certeza: <strong>${escapeHtml(impact.certainty)}</strong>. Vale o elo mais fraco da análise. Texto analisado: ${externalLink(impact.textAnalysed.url, impact.textAnalysed.label)}. Revisado em ${formatDate(impact.reviewedAt, false)} por duas pessoas. <a href="/methodology.html#impacto">Como medimos impacto</a></p>
+  </div>`;
+}
+
+function votesRowBody(row) {
+  const stats = row.participation || row.alignment
+    ? `<ul class="vote-stats">${ratio(row.participation, 'votações em que registrou voto')}${ratio(row.alignment?.party, 'votos iguais à orientação do partido')}${ratio(row.alignment?.government, 'votos iguais à orientação do governo')}${ratio(row.alignment?.opposition, 'votos iguais à orientação da oposição')}</ul>`
+    : '';
+  const notes = `<p class="mandate-fine">${escapeHtml(row.criteria || '')}${row.period ? ` Período: ${escapeHtml(row.period)}.` : ''}${row.participation?.note ? ` ${escapeHtml(row.participation.note)}` : ''}</p>`;
+  if (!row.items?.length) return `${stats}${notes}<p>Quando houver voto registrado em votação nominal de PEC, MP, PLP ou PL, ele aparece aqui.</p>`;
+  const items = row.items.map((item) => {
+    const documents = (item.documents || []).map((doc) => `<li>${externalLink(doc.url, doc.label)}</li>`).join('');
+    const body = item.impact
+      ? impactHtml(item.impact)
+      : `<p class="mandate-fine">A análise de impacto desta proposta ainda não foi revisada. Enquanto isso, os documentos oficiais mostram o texto e as posições de cada lado:</p>${documents ? `<ul class="vote-docs">${documents}</ul>` : '<p class="mandate-fine">A Casa ainda não publicou documentos ligados a esta votação.</p>'}`;
+    return `<li><details class="vote-item"><summary><span class="vote-matter">${escapeHtml(item.matter)}</span>${voteChip(item.vote)}<span class="vote-result">${item.approved === true ? 'aprovada' : item.approved === false ? 'rejeitada' : ''}${item.date ? ` em ${formatDate(item.date, false)}` : ''}</span></summary><div class="vote-detail">${item.ementa ? `<div class="vote-line"><span>Proposta</span><p>${escapeHtml(item.ementa)}</p></div>` : `<p>${escapeHtml(item.description)}</p>`}${orientationLine(item.orientations)}${body}<p class="vote-links">${externalLink(item.officialUrl, 'Ver a votação na fonte oficial')}${item.proposalUrl ? ` ${externalLink(item.proposalUrl, 'Tramitação completa')}` : ''}</p></div></details></li>`;
+  }).join('');
+  return `${stats}${notes}<ul class="vote-list">${items}</ul>`;
+}
+
 function mandateRowBody(key, row) {
   if (key === 'office') {
     return `${row.coverage ? `<p>${escapeHtml(row.coverage)}</p>` : ''}${row.note ? `<p>${escapeHtml(row.note)}</p>` : ''}${row.linkMethod ? `<p class="mandate-fine">Como o vínculo foi feito: ${escapeHtml(row.linkMethod)}</p>` : ''}${row.officialUrl ? `<p>${externalLink(row.officialUrl, 'Página oficial do mandato')}</p>` : ''}`;
@@ -727,12 +779,7 @@ function mandateRowBody(key, row) {
     if (!row.items.length) return `<p>${escapeHtml(row.coverage || '')}</p>`;
     return `<ul class="mandate-list">${row.items.map((item) => `<li><strong>${escapeHtml(item.text)}</strong><span class="state-chip state-${escapeHtml(item.state.toLowerCase())}">${escapeHtml(item.stateLabel)}</span><small>Plano registrado no TSE, ${externalLink(item.planUrl, `página ${item.planPage}`)}${item.evidenceUrl ? `, ${externalLink(item.evidenceUrl, 'evidência oficial')}` : ''}${item.withinOfficePowers === 'NO' ? '. Fora do que o cargo pode fazer sozinho' : item.withinOfficePowers === 'PARTIAL' ? '. Depende também de outros poderes' : ''}</small></li>`).join('')}</ul>`;
   }
-  if (key === 'votes') {
-    if (!row.items.length) return '<p>Quando houver votação nominal de PEC, MP, PLP ou PL, ela aparece aqui com o voto registrado.</p>';
-    return `<p class="mandate-fine">${escapeHtml(row.criteria)}</p><ul class="vote-list">${row.items.map((item) => `<li><details class="vote-item"><summary><span class="vote-matter">${escapeHtml(item.matter)}</span>${voteChip(item.vote)}<span class="vote-result">${item.approved === true ? 'aprovada' : item.approved === false ? 'rejeitada' : ''}${item.date ? ` em ${formatDate(item.date, false)}` : ''}</span></summary><div class="vote-detail">${item.details
-      ? `${sourcedLine('O que muda', item.details.whatChanges)}${item.details.affected.length ? `<div class="vote-line"><span>Quem é afetado</span><p>${item.details.affected.map(escapeHtml).join(', ')}</p></div>` : ''}${item.details.impact.length ? item.details.impact.map((impact) => sourcedLine(`Impacto estimado (${impact.horizon.toLowerCase()} prazo)`, impact)).join('') : '<div class="vote-line"><span>Impacto estimado</span><p>Impacto não estimado por fonte técnica.</p></div>'}<div class="vote-sides">${sourcedLine('A favor', item.details.argumentFor)}${sourcedLine('Contra', item.details.argumentAgainst)}</div>`
-      : `<p>${escapeHtml(item.description)}</p><p class="mandate-fine">O que muda, impacto e argumentos dos dois lados ainda não foram revisados com fonte técnica para esta proposta.</p>`}<p>${externalLink(item.officialUrl, 'Ver a votação na fonte oficial')}</p></div></details></li>`).join('')}</ul>`;
-  }
+  if (key === 'votes') return votesRowBody(row);
   if (key === 'cases') {
     if (!row.items.length) return '<p>Só entram processos públicos com ato oficial (denúncia recebida, decisão, acórdão). Reportagem sozinha não basta.</p>';
     return `<p class="mandate-notice">${escapeHtml(row.notice)}</p><ul class="mandate-list">${row.items.map((item) => `<li><strong>${escapeHtml(item.caseType)}, ${escapeHtml(item.court)} (${escapeHtml(item.caseNumber)})</strong><span class="state-chip">${escapeHtml(item.currentStageLabel)}</span><ol class="stage-list">${item.stages.map((stage) => `<li>${formatDate(stage.date, false)}: ${escapeHtml(stage.label)}. ${externalLink(stage.documentUrl, 'documento')}</li>`).join('')}</ol>${replyHtml(item.reply)}</li>`).join('')}</ul>`;
@@ -748,7 +795,7 @@ function mandateRowBody(key, row) {
 }
 
 function mandateRowSummary(key, row) {
-  if (key === 'updated') return `Gerado em ${formatDate(row.generatedAt)}${row.legislativeFetchedAt ? `, Congresso consultado em ${formatDate(row.legislativeFetchedAt)}` : ''}`;
+  if (key === 'updated') return `Gerado em ${formatDate(row.generatedAt)}${row.votesIndexedAt ? `, votações atualizadas em ${formatDate(row.votesIndexedAt)}` : ''}`;
   return row.summary || '';
 }
 
