@@ -13,13 +13,39 @@ function digits(value) {
   return String(value || '').replace(/\D/g, '');
 }
 
+const DOWNLOAD_ATTEMPTS = 4;
+const RETRYABLE = /fetch failed|terminated|aborted|socket|ECONNRESET|ETIMEDOUT|UND_ERR|HTTP 5\d\d/i;
+
+// O CDN do TSE derruba downloads grandes no meio; tenta de novo com espera crescente.
+async function downloadRecords(url) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await downloadOnce(url);
+    } catch (error) {
+      const detail = `${error.message} ${error.cause?.code || error.cause?.message || ''}`;
+      if (attempt >= DOWNLOAD_ATTEMPTS || !RETRYABLE.test(detail)) throw error;
+      const waitMs = 5000 * 2 ** (attempt - 1);
+      console.error(`Download interrompido (${attempt}/${DOWNLOAD_ATTEMPTS}), nova tentativa em ${waitMs / 1000}s: ${url}`);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+}
+
+async function readPreviousCandidacies(target) {
+  try {
+    return JSON.parse(await fs.readFile(target, 'utf8')).candidates || {};
+  } catch {
+    return {};
+  }
+}
+
 function decimal(value) {
   const text = String(value || '').trim().replace(/\./g, '').replace(',', '.');
   const parsed = Number(text);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-async function downloadRecords(url) {
+async function downloadOnce(url) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), config.requestTimeoutMs);
   try {
@@ -153,14 +179,22 @@ async function synchronizeAssetHistory() {
   console.log(`Histórico patrimonial salvo para ${Object.keys(output).length} candidaturas atuais.`);
 
   // Candidaturas e mandatos anteriores (gerais e municipais), mesmo vínculo por CPF exato.
+  const candidacyTarget = path.join(config.dataDir, 'historical-candidacies.json');
+  const previousCandidacies = await readPreviousCandidacies(candidacyTarget);
   const candidacies = {};
+  const failedYears = [];
   for (const year of HISTORY_YEARS) {
     console.log(`Cruzando candidaturas de ${year}...`);
     let rows;
     try {
       rows = await downloadRecords(candidateUrl(year));
     } catch (error) {
-      console.error(`Candidaturas de ${year} indisponíveis: ${error.message}`);
+      console.error(`Candidaturas de ${year} indisponíveis: ${error.message}. Mantendo os dados anteriores deste ano.`);
+      failedYears.push(year);
+      for (const [currentId, records] of Object.entries(previousCandidacies)) {
+        const kept = records.filter((record) => record.year === year);
+        if (kept.length) candidacies[currentId] = [...(candidacies[currentId] || []), ...kept];
+      }
       continue;
     }
     const byCurrent = candidaciesFromRows(rows, year, currentCpfToIds, currentTitleToIds);
@@ -168,13 +202,13 @@ async function synchronizeAssetHistory() {
       candidacies[currentId] = [...(candidacies[currentId] || []), ...records];
     }
   }
-  const candidacyTarget = path.join(config.dataDir, 'historical-candidacies.json');
   const candidacyTemporary = `${candidacyTarget}.${process.pid}.tmp`;
   await fs.writeFile(candidacyTemporary, JSON.stringify({
     version: CANDIDACY_HISTORY_VERSION,
     generatedAt: new Date().toISOString(),
     matching: 'CPF exato (ou título de eleitor exato quando o TSE oculta o CPF), consultado em memória e descartado antes da gravação.',
     years: HISTORY_YEARS,
+    staleYears: failedYears,
     candidates: candidacies,
   }), 'utf8');
   await fs.rename(candidacyTemporary, candidacyTarget);
