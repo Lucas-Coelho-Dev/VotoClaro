@@ -29,7 +29,7 @@ function exactKey(name, uf, party) {
 }
 
 const LEGISLATIVE_MATTER_TYPES = new Set(['PL', 'PLP', 'PEC', 'PDL', 'PLS', 'PLC', 'PRS', 'MPV']);
-const LEGISLATIVE_PROFILE_VERSION = 6;
+const LEGISLATIVE_PROFILE_VERSION = 7;
 
 // Perfil público mínimo: o retorno bruto das Casas pode conter CPF e dados de contato (VC-12).
 function publicDeputyProfile(raw) {
@@ -61,15 +61,26 @@ function publicSenatorProfile(raw) {
 
 const RELEVANT_MATTER = /\b(PEC|MPV|MP|PLP|PL)\s*n?[º°.]?\s*(\d{1,5})\s*\/\s*(\d{4})\b/i;
 
+// A Câmara costuma descrever a votação por extenso ("Projeto de Lei nº 3.024, de 2026") e deixar proposicaoObjeto vazio.
+const RELEVANT_MATTER_LONG = /\b(Proposta de Emenda à Constituição|Medida Provisória|Projeto de Lei Complementar|Projeto de Lei)\s+n[º°o.]?\s*(\d{1,3}(?:\.\d{3})*|\d{1,5}),?\s+de\s+(\d{4})\b/i;
+const LONG_MATTER_TYPES = { 'proposta de emenda à constituição': 'PEC', 'medida provisória': 'MPV', 'projeto de lei complementar': 'PLP', 'projeto de lei': 'PL' };
+// Requerimentos (urgência, adiamento, retirada de pauta) são procedimentais: não entram, mesmo citando o projeto.
+const PROCEDURAL_VOTE = /^\s*(aprovad|rejeitad|mantid)[oa]s?\s+(o|os)\s+requerimentos?\b/i;
+
 function matterLabel(text) {
-  const match = String(text || '').match(RELEVANT_MATTER);
-  if (!match) return null;
-  const type = match[1].toUpperCase() === 'MP' ? 'MPV' : match[1].toUpperCase();
-  return `${type} ${Number(match[2])}/${match[3]}`;
+  const value = String(text || '');
+  const match = value.match(RELEVANT_MATTER);
+  if (match) {
+    const type = match[1].toUpperCase() === 'MP' ? 'MPV' : match[1].toUpperCase();
+    return `${type} ${Number(match[2])}/${match[3]}`;
+  }
+  const long = value.match(RELEVANT_MATTER_LONG);
+  if (!long) return null;
+  return `${LONG_MATTER_TYPES[long[1].toLowerCase()]} ${Number(long[2].replace(/\./g, ''))}/${long[3]}`;
 }
 
 function isRelevantMatter(text) {
-  return Boolean(matterLabel(text));
+  return !PROCEDURAL_VOTE.test(String(text || '')) && Boolean(matterLabel(text));
 }
 
 function asArray(value) {
@@ -386,26 +397,43 @@ async function enrichCandidatesWithLegislativeLinks(candidates, config) {
   return { statuses, linked };
 }
 
+const SENATE_VOTE_LABELS = { Votou: 'Votou (voto secreto)', 'P-NRV': 'Presente, não votou' };
+
+// Serviço /dadosabertos/votacao (substituto oficial de /senador/{id}/votacoes, depreciado pelo Senado).
+// Aceita também o formato antigo, para não quebrar dados já em cache.
 function senateVotes(payload, memberId) {
-  const rows = asArray(payload?.VotacaoParlamentar?.Parlamentar?.Votacoes?.Votacao);
-  return rows
-    .map((row) => {
+  const rows = Array.isArray(payload)
+    ? payload.map((row) => {
+      const own = asArray(row.votos).find((vote) => String(vote.codigoParlamentar) === String(memberId));
+      const result = String(row.resultadoVotacao || '');
+      return {
+        id: String(row.codigoSessaoVotacao || ''),
+        date: row.dataSessao || null,
+        vote: own ? (SENATE_VOTE_LABELS[own.siglaVotoParlamentar] || own.siglaVotoParlamentar || null) : null,
+        description: row.descricaoVotacao || row.ementa || 'Votação nominal',
+        matter: matterLabel(row.identificacao || `${row.sigla || ''} ${row.numero || ''}/${row.ano || ''}`),
+        approved: result === 'A' ? true : result === 'R' ? false : null,
+        officialUrl: row.codigoMateria
+          ? `https://www25.senado.leg.br/web/atividade/materias/-/materia/${encodeURIComponent(row.codigoMateria)}`
+          : `https://legis.senado.leg.br/dadosabertos/votacao?codigoParlamentar=${encodeURIComponent(memberId)}`,
+      };
+    })
+    : asArray(payload?.VotacaoParlamentar?.Parlamentar?.Votacoes?.Votacao).map((row) => {
       const materia = row.Materia || row.IdentificacaoMateria || {};
-      const matter = matterLabel(`${materia.Sigla || materia.SiglaSubtipoMateria || ''} ${materia.Numero || materia.NumeroMateria || ''}/${materia.Ano || materia.AnoMateria || ''}`);
-      if (!matter) return null;
       const result = String(row.DescricaoResultado || row.Resultado || '');
       return {
         id: String(row.CodigoSessaoVotacao || row.CodigoVotacao || ''),
         date: row.SessaoPlenaria?.DataSessao || row.DataSessao || null,
         vote: row.SiglaDescricaoVoto || row.DescricaoVoto || null,
         description: row.DescricaoVotacao || materia.Ementa || 'Votação nominal',
-        matter,
+        matter: matterLabel(`${materia.Sigla || materia.SiglaSubtipoMateria || ''} ${materia.Numero || materia.NumeroMateria || ''}/${materia.Ano || materia.AnoMateria || ''}`),
         approved: /aprovad/i.test(result) ? true : /rejeitad/i.test(result) ? false : null,
         officialUrl: `https://legis.senado.leg.br/dadosabertos/senador/${encodeURIComponent(memberId)}/votacoes`,
       };
-    })
-    .filter(Boolean)
-    .sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')))
+    });
+  return rows
+    .filter((row) => row.matter && row.vote)
+    .sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')) || right.id.localeCompare(left.id, undefined, { numeric: true }))
     .slice(0, 5);
 }
 
@@ -620,30 +648,36 @@ class LegislativeService {
       fetchJson(`https://dadosabertos.camara.leg.br/api/v2/proposicoes?idDeputadoAutor=${id}&${projectTypes}&itens=100&ordem=DESC&ordenarPor=id`, this.config),
       fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/discursos?dataInicio=${year}-01-01&dataFim=${today}&itens=5&ordem=DESC&ordenarPor=dataHoraInicio`, this.config),
       fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/eventos?dataInicio=${year}-01-01&dataFim=${today}&itens=100&ordem=DESC&ordenarPor=dataHoraInicio`, this.config),
-      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/votacoes?idOrgao=180&dataInicio=${voteStartDate}&dataFim=${today}&itens=40&ordem=DESC&ordenarPor=dataHoraRegistro`, this.config),
+      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/votacoes?idOrgao=180&dataInicio=${voteStartDate}&dataFim=${today}&itens=100&ordem=DESC&ordenarPor=dataHoraRegistro`, this.config),
     ]);
     const expenseRows = expenses.status === 'fulfilled' ? expenses.value.dados || [] : [];
     const proposalRows = proposals.status === 'fulfilled' ? proposals.value.dados || [] : [];
     const speechRows = speeches.status === 'fulfilled' ? speeches.value.dados || [] : [];
     const eventRows = events.status === 'fulfilled' ? events.value.dados || [] : [];
     // Critério fixo e público: votações nominais de plenário sobre PEC, MP, PLP ou PL (idOrgao 180 = Plenário).
+    // A lista traz votações simbólicas e nominais misturadas; só as nominais têm lista de votos.
+    // Varremos em lotes, do mais recente para o mais antigo, até achar 5 votos desta pessoa.
     const voteSessions = (votesIndex.status === 'fulfilled' ? votesIndex.value.dados || [] : [])
-      .filter((vote) => isRelevantMatter(vote.proposicaoObjeto || vote.descricao))
-      .slice(0, 12);
-    const voteDetails = await mapWithConcurrency(voteSessions, 4, async (vote) => {
-      const payload = await fetchJson(`https://dadosabertos.camara.leg.br/api/v2/votacoes/${encodeURIComponent(vote.id)}/votos`, this.config);
-      const found = (payload.dados || []).find((item) => String(item.deputado_?.id || item.deputado?.id || '') === String(link.memberId));
-      if (!found) return null;
-      return {
-        id: vote.id,
-        date: found.dataRegistroVoto || vote.dataHoraRegistro || null,
-        vote: found.tipoVoto || null,
-        description: vote.descricao || vote.ultimaApresentacaoProposicao?.descricao || 'Votação nominal',
-        matter: matterLabel(vote.proposicaoObjeto || vote.descricao),
-        approved: vote.aprovacao === 1 ? true : vote.aprovacao === 0 ? false : null,
-        officialUrl: `https://dadosabertos.camara.leg.br/api/v2/votacoes/${encodeURIComponent(vote.id)}/votos`,
-      };
-    });
+      .filter((vote) => isRelevantMatter(vote.descricao) && Boolean(matterLabel(vote.proposicaoObjeto || vote.descricao)))
+      .slice(0, 40);
+    const voteDetails = [];
+    for (let start = 0; start < voteSessions.length && voteDetails.length < 5; start += 8) {
+      const batch = await mapWithConcurrency(voteSessions.slice(start, start + 8), 4, async (vote) => {
+        const roll = await this.voteRoll(vote.id);
+        const found = roll.find((item) => String(item.deputado_?.id || item.deputado?.id || '') === String(link.memberId));
+        if (!found) return null;
+        return {
+          id: vote.id,
+          date: found.dataRegistroVoto || vote.dataHoraRegistro || null,
+          vote: found.tipoVoto || null,
+          description: vote.descricao || vote.ultimaApresentacaoProposicao?.descricao || 'Votação nominal',
+          matter: matterLabel(vote.proposicaoObjeto || vote.descricao),
+          approved: vote.aprovacao === 1 ? true : vote.aprovacao === 0 ? false : null,
+          officialUrl: `https://dadosabertos.camara.leg.br/api/v2/votacoes/${encodeURIComponent(vote.id)}/votos`,
+        };
+      });
+      voteDetails.push(...batch.filter(Boolean));
+    }
     const expenseCategories = new Map();
     for (const row of expenseRows) {
       const category = String(row.tipoDespesa || 'Não informado').trim();
@@ -726,12 +760,24 @@ class LegislativeService {
     };
   }
 
+  // Lista de votos de uma votação da Câmara, compartilhada entre deputados (6 h em memória).
+  async voteRoll(voteId) {
+    if (!this.voteRollCache) this.voteRollCache = new Map();
+    const cached = this.voteRollCache.get(voteId);
+    if (cached && Date.now() - cached.at < 6 * 3600000) return cached.rows;
+    const payload = await fetchJson(`https://dadosabertos.camara.leg.br/api/v2/votacoes/${encodeURIComponent(voteId)}/votos`, this.config).catch(() => null);
+    const rows = payload?.dados || [];
+    if (payload) this.voteRollCache.set(voteId, { at: Date.now(), rows });
+    if (this.voteRollCache.size > 500) this.voteRollCache.delete(this.voteRollCache.keys().next().value);
+    return rows;
+  }
+
   async getSenator(link) {
     const id = encodeURIComponent(link.memberId);
     const [profile, authorships, votes] = await Promise.all([
       fetchJson(`https://legis.senado.leg.br/dadosabertos/senador/${id}.json`, this.config).catch(() => null),
       fetchJson(`https://legis.senado.leg.br/dadosabertos/senador/${id}/autorias.json`, this.config).catch(() => null),
-      fetchJson(`https://legis.senado.leg.br/dadosabertos/senador/${id}/votacoes.json`, this.config).catch(() => null),
+      fetchJson(`https://legis.senado.leg.br/dadosabertos/votacao?codigoParlamentar=${id}&dataInicio=${new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)}`, this.config).catch(() => null),
     ]);
     const recentVotes = senateVotes(votes, link.memberId);
     const authorshipRows = asArray(authorships?.MateriasAutoriaParlamentar?.Parlamentar?.Autorias?.Autoria)
@@ -779,6 +825,7 @@ class LegislativeService {
 module.exports = {
   enrichCandidatesWithLegislativeLinks,
   matterLabel,
+  isRelevantMatter,
   senateVotes,
   publicDeputyProfile,
   publicSenatorProfile,

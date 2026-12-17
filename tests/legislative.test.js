@@ -92,6 +92,11 @@ test('critério fixo de votos relevantes: PEC, MP, PLP e PL', () => {
   assert.equal(matterLabel('MPV 1234/2027'), 'MPV 1234/2027');
   assert.equal(matterLabel('PL nº 12/2027'), 'PL 12/2027');
   assert.equal(matterLabel('REQ 10/2027'), null);
+  assert.equal(matterLabel('Aprovado o Substitutivo ao Projeto de Lei nº 3.024, de 2026, adotado pelo relator'), 'PL 3024/2026');
+  assert.equal(matterLabel('Aprovada a Proposta de Emenda à Constituição nº 66, de 2023, em 1º turno'), 'PEC 66/2023');
+  assert.equal(matterLabel('Projeto de Lei Complementar nº 12, de 2027'), 'PLP 12/2027');
+  const { isRelevantMatter } = require('../src/legislative');
+  assert.equal(isRelevantMatter('Aprovado o Requerimento de urgência para o Projeto de Lei nº 10, de 2027'), false);
   const votes = senateVotes({ VotacaoParlamentar: { Parlamentar: { Votacoes: { Votacao: [
     { CodigoSessaoVotacao: '1', SessaoPlenaria: { DataSessao: '2027-03-01' }, Materia: { Sigla: 'PEC', Numero: '3', Ano: '2027' }, SiglaDescricaoVoto: 'Sim', DescricaoResultado: 'Aprovada' },
     { CodigoSessaoVotacao: '2', SessaoPlenaria: { DataSessao: '2027-03-02' }, Materia: { Sigla: 'REQ', Numero: '9', Ano: '2027' }, SiglaDescricaoVoto: 'Não' },
@@ -99,4 +104,13 @@ test('critério fixo de votos relevantes: PEC, MP, PLP e PL', () => {
   assert.equal(votes.length, 1);
   assert.equal(votes[0].matter, 'PEC 3/2027');
   assert.equal(votes[0].approved, true);
+  const current = senateVotes([
+    { codigoSessaoVotacao: 7, dataSessao: '2027-04-01', identificacao: 'PLP 14/2027', resultadoVotacao: 'R', codigoMateria: 1, votos: [{ codigoParlamentar: 5012, siglaVotoParlamentar: 'Votou' }] },
+    { codigoSessaoVotacao: 8, dataSessao: '2027-04-02', identificacao: 'PL 5/2027', resultadoVotacao: 'A', votos: [{ codigoParlamentar: 1, siglaVotoParlamentar: 'Sim' }] },
+  ], '5012');
+  assert.equal(current.length, 1);
+  assert.equal(current[0].matter, 'PLP 14/2027');
+  assert.equal(current[0].approved, false);
+  assert.equal(current[0].vote, 'Votou (voto secreto)');
+  assert.match(current[0].officialUrl, /^https:\/\/www25\.senado\.leg\.br\//);
 });
