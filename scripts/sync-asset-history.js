@@ -87,12 +87,21 @@ async function synchronizeAssetHistory() {
   const currentByTseId = new Map(snapshot.candidates.map((candidate) => [String(candidate.tseId || candidate.id), candidate.id]));
   const currentRows = await downloadRecords(candidateUrl(2026));
   const currentCpfToIds = new Map();
+  // Só para anos em que o TSE oculta o CPF (2024). Fica em memória e não é gravado.
+  const currentTitleToIds = new Map();
   for (const row of currentRows) {
     const publicId = currentByTseId.get(String(row.SQ_CANDIDATO || '').trim());
+    if (!publicId) continue;
     const cpf = digits(row.NR_CPF_CANDIDATO);
-    if (!publicId || cpf.length !== 11) continue;
-    if (!currentCpfToIds.has(cpf)) currentCpfToIds.set(cpf, new Set());
-    currentCpfToIds.get(cpf).add(publicId);
+    if (cpf.length === 11) {
+      if (!currentCpfToIds.has(cpf)) currentCpfToIds.set(cpf, new Set());
+      currentCpfToIds.get(cpf).add(publicId);
+    }
+    const title = digits(row.NR_TITULO_ELEITORAL_CANDIDATO);
+    if (title.length === 12) {
+      if (!currentTitleToIds.has(title)) currentTitleToIds.set(title, new Set());
+      currentTitleToIds.get(title).add(publicId);
+    }
   }
 
   const output = {};
@@ -154,7 +163,7 @@ async function synchronizeAssetHistory() {
       console.error(`Candidaturas de ${year} indisponíveis: ${error.message}`);
       continue;
     }
-    const byCurrent = candidaciesFromRows(rows, year, currentCpfToIds);
+    const byCurrent = candidaciesFromRows(rows, year, currentCpfToIds, currentTitleToIds);
     for (const [currentId, records] of Object.entries(byCurrent)) {
       candidacies[currentId] = [...(candidacies[currentId] || []), ...records];
     }
@@ -164,7 +173,7 @@ async function synchronizeAssetHistory() {
   await fs.writeFile(candidacyTemporary, JSON.stringify({
     version: CANDIDACY_HISTORY_VERSION,
     generatedAt: new Date().toISOString(),
-    matching: 'CPF exato consultado em memória e descartado antes da gravação.',
+    matching: 'CPF exato (ou título de eleitor exato quando o TSE oculta o CPF), consultado em memória e descartado antes da gravação.',
     years: HISTORY_YEARS,
     candidates: candidacies,
   }), 'utf8');

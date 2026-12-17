@@ -4,6 +4,8 @@ const path = require('path');
 // Candidaturas e mandatos anteriores, a partir dos arquivos consulta_cand do TSE.
 // Vínculo com a candidatura atual só por CPF idêntico, usado em memória durante o cruzamento
 // (scripts/sync-asset-history.js) e descartado antes de gravar. Nada é ligado por nome.
+// Em anos em que o TSE oculta o CPF (2024 vem como "-4"), usa o título de eleitor idêntico,
+// com o mesmo cuidado: lido em memória, nunca gravado.
 
 const HISTORY_VERSION = 1;
 const HISTORY_YEARS = [2014, 2016, 2018, 2020, 2022, 2024];
@@ -24,14 +26,27 @@ function resultOf(row) {
   return { result: titleCase(raw), elected: null };
 }
 
-// Recebe as linhas de um ano e o mapa CPF -> ids atuais; devolve { idAtual: [registro] }.
+function onlyDigits(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+// Ids atuais da mesma pessoa: CPF exato; se o CPF da linha vier oculto, título de eleitor exato.
+function currentIdsFor(row, cpfToCurrentIds, titleToCurrentIds) {
+  const cpf = onlyDigits(row.NR_CPF_CANDIDATO);
+  if (cpf.length === 11) return cpfToCurrentIds.get(cpf) || null;
+  if (!titleToCurrentIds) return null;
+  const title = onlyDigits(row.NR_TITULO_ELEITORAL_CANDIDATO);
+  if (title.length !== 12) return null;
+  return titleToCurrentIds.get(title) || null;
+}
+
+// Recebe as linhas de um ano e os mapas CPF/título -> ids atuais; devolve { idAtual: [registro] }.
 // Quando há duas linhas da mesma candidatura (1º e 2º turno), vale a do turno maior.
-function candidaciesFromRows(rows, year, cpfToCurrentIds) {
+function candidaciesFromRows(rows, year, cpfToCurrentIds, titleToCurrentIds = null) {
   const best = new Map();
   for (const row of rows) {
-    const cpf = String(row.NR_CPF_CANDIDATO || '').replace(/\D/g, '');
-    const currentIds = cpfToCurrentIds.get(cpf);
-    if (!currentIds || cpf.length !== 11) continue;
+    const currentIds = currentIdsFor(row, cpfToCurrentIds, titleToCurrentIds);
+    if (!currentIds) continue;
     const previousId = String(row.SQ_CANDIDATO || '').trim();
     if (!previousId) continue;
     const turn = Number(row.NR_TURNO) || 1;
@@ -92,4 +107,11 @@ class CandidacyHistoryService {
   }
 }
 
-module.exports = { CandidacyHistoryService, candidaciesFromRows, resultOf, HISTORY_YEARS, HISTORY_VERSION };
+module.exports = {
+  CandidacyHistoryService,
+  candidaciesFromRows,
+  currentIdsFor,
+  resultOf,
+  HISTORY_YEARS,
+  HISTORY_VERSION,
+};

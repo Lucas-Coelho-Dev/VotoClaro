@@ -39,3 +39,25 @@ test('card mostra o último mandato de quem não está no Congresso hoje', () =>
   assert.equal(card.rows.office.mandates.length, 1);
   assert.equal(card.rows.office.otherCandidacies.length, 1);
 });
+
+test('com CPF oculto pelo TSE (2024), liga só por título de eleitor exato e não grava o título', () => {
+  const titleMap = new Map([['123456789012', new Set(['2026B'])]]);
+  const rows = [
+    { NR_CPF_CANDIDATO: '-4', NR_TITULO_ELEITORAL_CANDIDATO: '123456789012', SQ_CANDIDATO: '700', NR_TURNO: '1', DS_CARGO: 'VEREADOR', NM_UE: 'RECIFE', SG_UF: 'PE', SG_PARTIDO: 'BBB', DS_SIT_TOT_TURNO: 'ELEITO POR QP' },
+    { NR_CPF_CANDIDATO: '-4', NR_TITULO_ELEITORAL_CANDIDATO: '-4', SQ_CANDIDATO: '701', NR_TURNO: '1', DS_CARGO: 'VEREADOR', NM_UE: 'RECIFE', SG_UF: 'PE', SG_PARTIDO: 'BBB', DS_SIT_TOT_TURNO: 'ELEITO' },
+    { NR_CPF_CANDIDATO: '-4', NR_TITULO_ELEITORAL_CANDIDATO: '999999999999', SQ_CANDIDATO: '702', NR_TURNO: '1', DS_CARGO: 'VEREADOR', NM_UE: 'RECIFE', SG_UF: 'PE', SG_PARTIDO: 'BBB', DS_SIT_TOT_TURNO: 'ELEITO' },
+  ];
+  const output = candidaciesFromRows(rows, 2024, new Map(), titleMap);
+  assert.deepEqual(Object.keys(output), ['2026B']);
+  assert.equal(output['2026B'][0].tseId, '700');
+  assert.equal(output['2026B'][0].place, 'Recife (PE)');
+  assert.doesNotMatch(JSON.stringify(output), /123456789012/);
+  // Sem o mapa de títulos, CPF oculto não liga nada.
+  assert.deepEqual(candidaciesFromRows(rows, 2024, new Map()), {});
+});
+
+test('CPF presente tem prioridade: não cai no título se o CPF não bate', () => {
+  const titleMap = new Map([['123456789012', new Set(['2026B'])]]);
+  const rows = [{ NR_CPF_CANDIDATO: '55566677788', NR_TITULO_ELEITORAL_CANDIDATO: '123456789012', SQ_CANDIDATO: '800', NR_TURNO: '1', DS_CARGO: 'PREFEITO', NM_UE: 'NATAL', SG_UF: 'RN', DS_SIT_TOT_TURNO: 'ELEITO' }];
+  assert.deepEqual(candidaciesFromRows(rows, 2024, cpfMap, titleMap), {});
+});
