@@ -38,7 +38,7 @@ async function downloadRecords(url) {
     const rows = [];
     for (const entry of zip.getEntries()) {
       if (entry.isDirectory || !/\.(csv|txt)$/i.test(entry.entryName)) continue;
-      rows.push(...parse(entry.getData().toString('latin1'), {
+      const parsed = parse(entry.getData().toString('latin1'), {
         columns: true,
         delimiter: ';',
         bom: true,
@@ -46,7 +46,9 @@ async function downloadRecords(url) {
         relax_column_count: true,
         relax_quotes: true,
         trim: true,
-      }));
+      });
+      // Arquivos municipais têm milhões de linhas: push(...parsed) estoura a pilha.
+      for (const row of parsed) rows.push(row);
     }
     return rows;
   } finally {
