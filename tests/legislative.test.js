@@ -76,3 +76,11 @@ test('site separado da IA lê explicações prontas sem iniciar processamento', 
   assert.equal(service.getStatus().mode, 'DEDICATED_WORKER');
   assert.equal(service.analysisQueue.length, 0);
 });
+
+test('perfil legislativo enviado ao navegador não contém CPF nem contato', () => {
+  const { publicDeputyProfile, publicSenatorProfile } = require('../src/legislative');
+  const deputy = publicDeputyProfile({ id: 1, cpf: '12345678901', nomeCivil: 'X', ultimoStatus: { nome: 'Y', siglaPartido: 'P', siglaUf: 'SP', gabinete: { email: 'a@b.c', telefone: '1' } } });
+  assert.doesNotMatch(JSON.stringify(deputy), /12345678901|a@b\.c|telefone/);
+  const senator = publicSenatorProfile({ DetalheParlamentar: { Parlamentar: { IdentificacaoParlamentar: { CodigoParlamentar: '9', NomeParlamentar: 'Z', EmailParlamentar: 'z@senado' } } } });
+  assert.doesNotMatch(JSON.stringify(senator), /z@senado/);
+});

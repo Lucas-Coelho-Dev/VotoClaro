@@ -1,3 +1,4 @@
+const { assertPublishable, inheritLegislativeLinks } = require('./publication-gate');
 const AdmZip = require('adm-zip');
 const { parse } = require('csv-parse/sync');
 const { SOURCES } = require('./sources');
@@ -290,6 +291,8 @@ class OfficialDataSync {
       const voterCandidates = attachRunningMates(candidates);
       const legislative = await enrichCandidatesWithLegislativeLinks(voterCandidates, this.config);
       Object.assign(statuses, legislative.statuses);
+      const inheritedLinks = inheritLegislativeLinks(voterCandidates, previous?.candidates, statuses);
+      legislative.linked += inheritedLinks;
       voterCandidates.sort((a, b) => a.ballotName.localeCompare(b.ballotName, 'pt-BR'));
 
       const importedAt = new Date().toISOString();
@@ -319,6 +322,7 @@ class OfficialDataSync {
         changes,
         candidates: voterCandidates,
       };
+      assertPublishable(snapshot, previous);
       await this.store.saveSnapshot(snapshot);
       await this.store.recordRun({
         sourceId: 'votoclaro-pipeline',

@@ -88,8 +88,9 @@ function attachRunningMates(candidates = []) {
         const officeOrder = order.get(canonicalOffice(left.office)) - order.get(canonicalOffice(right.office));
         return officeOrder || left.ballotName.localeCompare(right.ballotName, 'pt-BR');
       })
-      .map(runningMateSummary);
-    return { ...candidate, runningMates };
+      .map((item) => ({ ...runningMateSummary(item), insertedInBallot: item.insertedInBallot ?? null }));
+    const ticket = resolveTicket(runningMates);
+    return { ...candidate, runningMates: ticket.members, ticketStatus: ticket.status };
   });
 }
 
@@ -98,24 +99,68 @@ function parseInteger(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// Ausência ou valor malformado vira null, nunca 0: zero só quando a fonte publica zero.
+const BR_DECIMAL = /^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/;
+const DOT_DECIMAL = /^-?\d+\.\d{1,2}$/;
+
 function parseBrazilianDecimal(value) {
   const text = clean(value).replace(/\s/g, '');
-  if (!text) return 0;
-  const normalized = text.includes(',')
-    ? text.replace(/\./g, '').replace(',', '.')
-    : text;
+  if (!text) return null;
+  let normalized;
+  if (BR_DECIMAL.test(text)) normalized = text.replace(/\./g, '').replace(',', '.');
+  else if (DOT_DECIMAL.test(text)) normalized = text;
+  else return null;
   const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? parsed : 0;
+  return Number.isFinite(parsed) ? parsed : null;
 }
+
+function parseFlag(value, truthy = ['S', 'SIM']) {
+  const text = clean(value).toUpperCase();
+  if (!text) return null;
+  if (truthy.includes(text)) return true;
+  if (['N', 'NAO', 'NÃO'].includes(text)) return false;
+  return null;
+}
+
+const STATUS_GROUPS = ['APPROVED', 'PENDING', 'SUB_JUDICE', 'DENIED', 'NOT_ADMITTED', 'CANCELLED', 'WITHDRAWN', 'DECEASED', 'UNMAPPED'];
 
 function statusGroup(rawStatus, rawDetail = '') {
   const value = searchable(`${rawStatus} ${rawDetail}`);
+  if (!value.trim()) return 'PENDING';
   if (value.includes('falecid')) return 'DECEASED';
   if (value.includes('renuncia')) return 'WITHDRAWN';
   if (value.includes('cassad') || value.includes('cancelad')) return 'CANCELLED';
-  if (value.includes('indeferid') || value.includes('nao conhecimento')) return 'DENIED';
+  if (value.includes('nao conhecid') || value.includes('nao conhecimento')) return 'NOT_ADMITTED';
+  // Indeferimento ainda recorrível: a candidatura pode seguir em campanha (Lei 9.504, art. 16-A).
+  if (value.includes('indeferid') && (value.includes('recurs') || value.includes('prazo recursal'))) return 'SUB_JUDICE';
+  if (value.includes('indeferid')) return 'DENIED';
   if (value.includes('deferid')) return 'APPROVED';
-  return 'PENDING';
+  if (value.includes('aguardando') || value.includes('pendente') || value.includes('publicacao')) return 'PENDING';
+  return 'UNMAPPED';
+}
+
+const INACTIVE_TICKET_GROUPS = new Set(['WITHDRAWN', 'CANCELLED', 'DECEASED', 'DENIED', 'NOT_ADMITTED']);
+
+// Uma relação de chapa só é publicada quando há um único membro ativo por cargo relacionado.
+function resolveTicket(members = []) {
+  const byOffice = new Map();
+  for (const member of members) {
+    const key = canonicalOffice(member.office);
+    if (!byOffice.has(key)) byOffice.set(key, []);
+    byOffice.get(key).push(member);
+  }
+  const resolved = [];
+  let ambiguous = false;
+  for (const group of byOffice.values()) {
+    let active = group.filter((member) => !INACTIVE_TICKET_GROUPS.has(statusGroup(member.status, member.statusDetail)));
+    if (active.length > 1) {
+      const onBallot = active.filter((member) => member.insertedInBallot === true);
+      if (onBallot.length) active = onBallot;
+    }
+    if (active.length === 1) resolved.push(active[0]);
+    else if (active.length > 1) ambiguous = true;
+  }
+  return { members: ambiguous ? [] : resolved, status: ambiguous ? 'AMBIGUOUS' : 'RESOLVED' };
 }
 
 function sourceGeneratedAt(row) {
@@ -173,7 +218,7 @@ function normalizeCandidate(row) {
     education: clean(row.DS_GRAU_INSTRUCAO),
     gender: clean(row.DS_GENERO),
     ageAtTakingOffice: parseInteger(row.NR_IDADE_DATA_POSSE),
-    reelection: clean(row.ST_REELEICAO).toUpperCase() === 'S',
+    reelection: parseFlag(row.ST_REELEICAO),
     photoUrl: null,
     photo: null,
     assets: [],
@@ -231,9 +276,9 @@ function attachCandidateComplement(candidates, rows) {
     candidate.registrationProcess = clean(row.NR_PROCESSO) || null;
     candidate.acceptedAt = clean(row.DT_ACEITE_CANDIDATURA) || null;
     candidate.maximumCampaignExpense = parseBrazilianDecimal(row.VR_DESPESA_MAX_CAMPANHA);
-    candidate.declaredAssets = clean(row.ST_DECLARAR_BENS).toUpperCase() === 'S';
-    candidate.insertedInBallot = clean(row.ST_CANDIDATO_INSERIDO_URNA).toUpperCase() === 'SIM';
-    candidate.replaced = clean(row.ST_SUBSTITUIDO).toUpperCase() === 'S';
+    candidate.declaredAssets = parseFlag(row.ST_DECLARAR_BENS);
+    candidate.insertedInBallot = parseFlag(row.ST_CANDIDATO_INSERIDO_URNA);
+    candidate.replaced = parseFlag(row.ST_SUBSTITUIDO);
     candidate.nationality = clean(row.DS_NACIONALIDADE) || null;
     candidate.birthplace = clean(row.NM_MUNICIPIO_NASCIMENTO) || null;
     const age = parseInteger(row.NR_IDADE_DATA_POSSE);
@@ -254,7 +299,7 @@ function transactionValue(row, kind) {
   for (const key of keys) {
     if (clean(row[key])) return parseBrazilianDecimal(row[key]);
   }
-  return 0;
+  return null;
 }
 
 function attachRelatedData(candidates, assets, socialLinks, revenues, expenses) {
@@ -287,20 +332,25 @@ function attachRelatedData(candidates, assets, socialLinks, revenues, expenses) 
     const id = transactionCandidateId(row);
     if (!byId.has(id)) continue;
     const item = ensureFinance(id);
-    item.totalRevenue += transactionValue(row, 'revenue');
+    const value = transactionValue(row, 'revenue');
+    if (value === null) { item.invalidRecords = (item.invalidRecords || 0) + 1; continue; }
+    item.totalRevenue += value;
     item.revenueRecords += 1;
   }
   for (const row of expenses) {
     const id = transactionCandidateId(row);
     if (!byId.has(id)) continue;
     const item = ensureFinance(id);
-    item.totalExpense += transactionValue(row, 'expense');
+    const value = transactionValue(row, 'expense');
+    if (value === null) { item.invalidRecords = (item.invalidRecords || 0) + 1; continue; }
+    item.totalExpense += value;
     item.expenseRecords += 1;
   }
 
   for (const candidate of candidates) {
     candidate.assets.sort((a, b) => (a.order || 0) - (b.order || 0));
-    candidate.assetTotal = candidate.assets.reduce((sum, asset) => sum + asset.value, 0);
+    candidate.assetTotal = candidate.assets.reduce((sum, asset) => sum + (asset.value ?? 0), 0);
+    candidate.assetValuesMissing = candidate.assets.filter((asset) => asset.value === null).length;
     if (finance.has(candidate.id)) {
       const item = finance.get(candidate.id);
       candidate.finance = {
@@ -362,7 +412,10 @@ module.exports = {
   isVoterFacingOffice,
   attachRunningMates,
   parseBrazilianDecimal,
+  parseFlag,
   statusGroup,
+  STATUS_GROUPS,
+  resolveTicket,
   sourceGeneratedAt,
   normalizeCandidate,
   normalizeAsset,

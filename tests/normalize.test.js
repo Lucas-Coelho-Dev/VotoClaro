@@ -8,17 +8,40 @@ const {
   attachCandidateComplement,
   attachRunningMates,
   isVoterFacingOffice,
+  parseFlag,
+  resolveTicket,
 } = require('../src/normalize');
 
 test('converte valores monetários brasileiros sem estimar', () => {
   assert.equal(parseBrazilianDecimal('1.234.567,89'), 1234567.89);
   assert.equal(parseBrazilianDecimal('1000.50'), 1000.5);
-  assert.equal(parseBrazilianDecimal('#NULO#'), 0);
+  assert.equal(parseBrazilianDecimal('0,00'), 0);
+  assert.equal(parseBrazilianDecimal('1.234'), 1234);
+  assert.equal(parseBrazilianDecimal('1.234.567'), 1234567);
+});
+
+test('ausência ou valor malformado vira null, nunca zero', () => {
+  for (const value of ['', '#NULO#', 'abc', 'R$ 1.000,00', '12abc', undefined, null]) {
+    assert.equal(parseBrazilianDecimal(value), null, String(value));
+  }
+});
+
+test('booleano de três estados: ausente é null', () => {
+  assert.equal(parseFlag('S'), true);
+  assert.equal(parseFlag('N'), false);
+  assert.equal(parseFlag(''), null);
+  assert.equal(parseFlag(undefined), null);
+  assert.equal(parseFlag('#NULO#'), null);
+  assert.equal(normalizeCandidate({ SQ_CANDIDATO: '1' }).reelection, null);
 });
 
 test('preserva o texto oficial e cria apenas uma categoria visual', () => {
   assert.equal(statusGroup('DEFERIDO'), 'APPROVED');
-  assert.equal(statusGroup('INDEFERIDO COM RECURSO'), 'DENIED');
+  assert.equal(statusGroup('INDEFERIDO COM RECURSO'), 'SUB_JUDICE');
+  assert.equal(statusGroup('INDEFERIDO EM PRAZO RECURSAL OU COM RECURSO'), 'SUB_JUDICE');
+  assert.equal(statusGroup('INDEFERIDO'), 'DENIED');
+  assert.equal(statusGroup('PEDIDO NÃO CONHECIDO'), 'NOT_ADMITTED');
+  assert.equal(statusGroup('SITUAÇÃO NOVA QUALQUER'), 'UNMAPPED');
   assert.equal(statusGroup('AGUARDANDO JULGAMENTO'), 'PENDING');
   assert.equal(statusGroup('RENÚNCIA'), 'WITHDRAWN');
 });
@@ -102,4 +125,11 @@ test('expõe apenas cargos votados e atrela vice e suplentes pela chave exata da
   assert.equal(visible[0].runningMates[0].party, 'BBB');
   assert.equal(isVoterFacingOffice('VICE-GOVERNADOR'), false);
   assert.equal(isVoterFacingOffice('DEPUTADO DISTRITAL'), true);
+});
+
+test('chapa ambígua não é publicada e membros inativos são descartados', () => {
+  const vice = (id, status, insertedInBallot = null) => ({ id, office: 'VICE-GOVERNADOR', status, statusDetail: '', insertedInBallot });
+  assert.deepEqual(resolveTicket([vice('1', 'RENÚNCIA'), vice('2', 'DEFERIDO')]).members.map((m) => m.id), ['2']);
+  assert.equal(resolveTicket([vice('1', 'DEFERIDO'), vice('2', 'DEFERIDO')]).status, 'AMBIGUOUS');
+  assert.deepEqual(resolveTicket([vice('1', 'DEFERIDO', false), vice('2', 'DEFERIDO', true)]).members.map((m) => m.id), ['2']);
 });

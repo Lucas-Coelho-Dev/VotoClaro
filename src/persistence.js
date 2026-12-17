@@ -242,9 +242,15 @@ class SnapshotStore {
   async getCandidateHistory(candidateId) {
     if (this.pool) {
       const result = await this.pool.query(
-        `SELECT imported_at AS "importedAt", payload
+        // Extrai só a candidatura pedida dentro do PostgreSQL, sem trazer os snapshots inteiros (VC-03).
+        `SELECT imported_at AS "importedAt",
+                jsonb_build_object('candidates', COALESCE((
+                  SELECT jsonb_agg(item) FROM jsonb_array_elements(payload->'candidates') AS item
+                  WHERE item->>'id' = $1
+                ), '[]'::jsonb)) AS payload
          FROM data_snapshots
          ORDER BY imported_at ASC, id ASC`,
+        [String(candidateId)],
       );
       return candidateChangeEvents(result.rows, candidateId);
     }

@@ -207,7 +207,7 @@ test('visão geral percorre todos os nove temas antes das análises separadas', 
   THEMES.forEach((theme) => assert.match(objective.summary, new RegExp(theme.label.split(',')[0], 'i')));
 });
 
-test('explica o caminho social e as lacunas sem repetir a proposta de cultura', async () => {
+test('usa a saída validada da IA, sem texto escrito à mão para nenhum plano', async () => {
   const pages = [{
     page: 28,
     text: 'Não devemos optar por eliminar o fomento à cultura, porque isso pode prejudicar artistas, grupos culturais e associações. Propomos fundir o Ministério da Cultura com o Ministério da Educação para integrar essas dimensões da formação.',
@@ -234,7 +234,7 @@ test('explica o caminho social e as lacunas sem repetir a proposta de cultura', 
     fallbackSummary,
     client,
     themes: THEMES,
-    candidateName: 'RENAN SANTOS',
+    candidateName: 'CANDIDATURA TESTE',
     config: { localLlmChunkCharacters: 2000, localLlmModel: 'qwen3-1.7b-local' },
   });
   const digest = summary.themeSummaries.find((theme) => theme.id === 'cultura-esporte-turismo').digest;

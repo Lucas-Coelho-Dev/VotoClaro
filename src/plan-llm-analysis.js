@@ -152,30 +152,9 @@ function rawThemeEvidences(theme, fallbackSummary, pagesByNumber) {
     .map((proposal) => ({ page: proposal.page, quote: proposal.text })), pagesByNumber);
 }
 
-function groundedThemeExplanation(theme, evidences) {
-  const evidenceText = evidences.map((evidence) => evidence.quote).join(' ');
-  const normalized = normalizedEvidenceText(evidenceText);
-  const mergesCultureAndEducation = theme.id === 'cultura-esporte-turismo'
-    && /(?:fusao|fundir|reunir)/u.test(normalized)
-    && /ministerio/u.test(normalized)
-    && /cultura/u.test(normalized)
-    && /educacao/u.test(normalized)
-    && /fomento/u.test(normalized);
-  if (!mergesCultureAndEducation) return null;
-  const groups = /artistas/u.test(normalized)
-    ? 'artistas, grupos culturais e associações'
-    : 'agentes e organizações culturais citados nos trechos';
-  return {
-    summary: 'Reunir Cultura e Educação em um mesmo ministério, mantendo o fomento cultural mencionado no plano. Na prática, as duas áreas passariam a compartilhar uma direção administrativa, sem que a proposta determine o encerramento do apoio público à cultura.',
-    potentialImpact: `Decisões sobre prioridades e programas culturais e educacionais poderiam ser coordenadas pela mesma estrutura. Para ${groups}, a proposta sinaliza continuidade do apoio público citado; para a sociedade, a mudança pode alterar como essas duas políticas são planejadas, mas os trechos não demonstram que isso aumentaria recursos, acesso ou qualidade.`,
-    conditionsAndLimits: 'Os trechos não explicam como ocorreria a transição entre os ministérios, qual orçamento ficaria reservado à cultura, quais programas de fomento seriam mantidos nem como as prioridades de Cultura e Educação seriam conciliadas na nova estrutura.',
-  };
-}
-
 function sanitizeThemeDigest(raw, theme, pagesByNumber, fallbackSummary, candidateName) {
   const evidences = rawThemeEvidences(theme, fallbackSummary, pagesByNumber);
   if (!evidences.length) return null;
-  const groundedExplanation = groundedThemeExplanation(theme, evidences);
   const publicName = cleanText(candidateName, 100) || 'a candidatura';
   const stripLead = (value) => cleanText(value, 700)
     .replace(/^(?:segundo o plano de governo[, :]*)?/iu, '')
@@ -183,16 +162,14 @@ function sanitizeThemeDigest(raw, theme, pagesByNumber, fallbackSummary, candida
     .replace(/^(?:pretende|propõe|quer)\s+/iu, '')
     .replace(/[.!?…]+$/u, '')
     .trim();
-  const action = groundedExplanation?.summary
-    || stripLead(raw?.summary)
+  const action = stripLead(raw?.summary)
     || 'Executar as ações descritas nos trechos oficiais selecionados para este tema.';
   const rawEffect = stripLead(raw?.potentialImpact)
     .replace(/^(?:se implementadas[, ]*)?(?:essas|as) medidas podem\s+/iu, '');
   const rawLimits = stripLead(raw?.conditionsAndLimits);
   const fallbackEffect = 'A medida pode alterar a forma como a política pública deste tema chega à população, mas o resultado depende da execução.';
   const vagueEffect = /\b(?:maior eficiencia|promover eficiencia|promover desenvolvimento|gerar beneficios|melhorar a sociedade)\b/iu.test(normalizedEvidenceText(rawEffect));
-  const effect = groundedExplanation?.potentialImpact
-    || (!rawEffect || vagueEffect || similarity(action, rawEffect) >= 0.72 ? fallbackEffect : rawEffect);
+  const effect = (!rawEffect || vagueEffect || similarity(action, rawEffect) >= 0.72 ? fallbackEffect : rawEffect);
   const evidenceText = evidences.map((evidence) => evidence.quote).join(' ');
   const groundedAction = similarity(action, evidenceText) >= 0.1
     ? action
@@ -200,8 +177,7 @@ function sanitizeThemeDigest(raw, theme, pagesByNumber, fallbackSummary, candida
   const summaryText = completeGeneratedSentence(groundedAction, 520);
   const impactText = completeGeneratedSentence(effect, 560);
   const limitsText = completeGeneratedSentence(
-    groundedExplanation?.conditionsAndLimits
-      || rawLimits
+    rawLimits
       || 'Os trechos selecionados não detalham todas as etapas de execução, os recursos necessários nem como os resultados seriam medidos.',
     420,
   );

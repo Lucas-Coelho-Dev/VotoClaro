@@ -20,7 +20,7 @@ const {
   initializeRuntime,
 } = require('./runtime');
 const { SOURCES, publicSources } = require('./sources');
-const { searchable, isVoterFacingOffice, attachRunningMates } = require('./normalize');
+const { searchable, isVoterFacingOffice, attachRunningMates, statusGroup, resolveTicket, STATUS_GROUPS } = require('./normalize');
 const { IDEOLOGY_SOURCE, IDEOLOGY_FILTERS, getPartyIdeology, partyMarkSvg } = require('./parties');
 const { safeErrorMessage } = require('./safe-log');
 const { buildOfficialEvidence } = require('./document-qa');
@@ -101,6 +101,13 @@ const candidateViewRateLimit = rateLimit({
   },
 });
 
+// Vivacidade do processo, usada pelo proxy e pelo healthcheck do container.
+// Não depende da idade da base: dados velhos geram aviso em /api/v1/health, não derrubam o site (VC-42).
+app.get('/livez', (request, response) => {
+  response.setHeader('Cache-Control', 'no-store');
+  response.json({ status: 'OK' });
+});
+
 app.use('/api/v1', async (request, response, next) => {
   try {
     await initializeRuntime();
@@ -117,7 +124,20 @@ function publicSnapshot(snapshot) {
   if (publicSnapshotCache.has(snapshot)) return publicSnapshotCache.get(snapshot);
   const directCandidates = snapshot.candidates.filter(isVoterFacingOffice);
   const needsTicketMigration = directCandidates.some((candidate) => !Array.isArray(candidate.runningMates));
-  const candidates = needsTicketMigration ? attachRunningMates(snapshot.candidates) : directCandidates;
+  const ticketed = needsTicketMigration ? attachRunningMates(snapshot.candidates) : directCandidates;
+  // Snapshots antigos: recalcula grupos de situação e chapas a partir do texto bruto preservado,
+  // e trata a reeleição como não informada quando a coluna veio ausente para toda a base.
+  const reelectionColumnMissing = !ticketed.some((candidate) => candidate.reelection === true);
+  const candidates = ticketed.map((candidate) => {
+    const ticket = candidate.ticketStatus ? { members: candidate.runningMates || [], status: candidate.ticketStatus } : resolveTicket(candidate.runningMates || []);
+    return {
+      ...candidate,
+      statusGroup: statusGroup(candidate.status, candidate.statusDetail),
+      reelection: reelectionColumnMissing ? null : candidate.reelection ?? null,
+      runningMates: ticket.members.map((member) => ({ ...member, statusGroup: statusGroup(member.status, member.statusDetail) })),
+      ticketStatus: ticket.status,
+    };
+  });
   const value = {
     ...snapshot,
     meta: { ...snapshot.meta, candidateCount: candidates.length },
@@ -165,6 +185,7 @@ function candidateSummary(candidate) {
     assetCount: candidate.assets.length,
     finance: candidate.finance,
     runningMates: candidate.runningMates || [],
+    ticketStatus: candidate.ticketStatus || 'RESOLVED',
     source: candidate.sources[0],
   };
 }
@@ -179,7 +200,7 @@ const listQuerySchema = z.object({
   uf: z.string().trim().max(2).optional().default(''),
   party: z.string().trim().max(30).optional().default(''),
   ideology: z.enum(['ESQUERDA', 'CENTRO', 'DIREITA', 'NAO_CLASSIFICADO']).optional(),
-  status: z.enum(['APPROVED', 'PENDING', 'DENIED', 'CANCELLED', 'WITHDRAWN', 'DECEASED']).optional(),
+  status: z.enum(STATUS_GROUPS).optional(),
   page: z.coerce.number().int().min(1).max(10000).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).optional().default(24),
 });
@@ -689,7 +710,10 @@ app.get('/api/v1/candidates/:id/integrity', heavyRateLimit, async (request, resp
     if (!snapshot) return;
     const candidate = snapshot.candidates.find((item) => item.id === request.params.id);
     if (!candidate) return response.status(404).json({ error: 'CANDIDATE_NOT_FOUND' });
-    const forceRefresh = request.query.refresh === '1';
+    // Ignorar o cache das fontes externas é operação administrativa (VC-20).
+    const forceRefresh = request.query.refresh === '1'
+      && Boolean(config.adminSecret)
+      && safeSecretMatch(bearerToken(request), config.adminSecret);
     let legislative = null;
     let legislativeState = candidate.legislative ? 'AVAILABLE' : 'NO_VERIFIED_MANDATE';
     if (candidate.legislative) {
@@ -840,7 +864,7 @@ app.get('/api/v1/candidates/:id/assets/history', async (request, response, next)
   }
 });
 
-app.get('/api/v1/candidates/:id/history', async (request, response, next) => {
+app.get('/api/v1/candidates/:id/history', heavyRateLimit, async (request, response, next) => {
   try {
     const snapshot = snapshotOrUnavailable(response);
     if (!snapshot) return;

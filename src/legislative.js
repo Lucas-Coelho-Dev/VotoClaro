@@ -29,7 +29,35 @@ function exactKey(name, uf, party) {
 }
 
 const LEGISLATIVE_MATTER_TYPES = new Set(['PL', 'PLP', 'PEC', 'PDL', 'PLS', 'PLC', 'PRS', 'MPV']);
-const LEGISLATIVE_PROFILE_VERSION = 4;
+const LEGISLATIVE_PROFILE_VERSION = 5;
+
+// Perfil público mínimo: o retorno bruto das Casas pode conter CPF e dados de contato (VC-12).
+function publicDeputyProfile(raw) {
+  if (!raw) return null;
+  const status = raw.ultimoStatus || {};
+  return {
+    id: raw.id ?? null,
+    civilName: raw.nomeCivil || null,
+    name: status.nome || status.nomeEleitoral || null,
+    party: status.siglaPartido || null,
+    uf: status.siglaUf || null,
+    situation: status.situacao || null,
+    electoralCondition: status.condicaoEleitoral || null,
+    legislature: status.idLegislatura ?? null,
+  };
+}
+
+function publicSenatorProfile(raw) {
+  const data = raw?.DetalheParlamentar?.Parlamentar?.IdentificacaoParlamentar;
+  if (!data) return null;
+  return {
+    id: data.CodigoParlamentar ?? null,
+    civilName: data.NomeCompletoParlamentar || null,
+    name: data.NomeParlamentar || null,
+    party: data.SiglaPartidoParlamentar || null,
+    uf: data.UfParlamentar || null,
+  };
+}
 
 function asArray(value) {
   if (!value) return [];
@@ -543,6 +571,7 @@ class LegislativeService {
   async getDeputy(link) {
     const id = encodeURIComponent(link.memberId);
     const today = new Date().toISOString().slice(0, 10);
+    const year = new Date().getUTCFullYear();
     const voteStart = new Date();
     voteStart.setUTCDate(voteStart.getUTCDate() - 89);
     const voteStartDate = voteStart.toISOString().slice(0, 10);
@@ -551,10 +580,10 @@ class LegislativeService {
       .join('&');
     const [profile, expenses, proposals, speeches, events, votesIndex] = await Promise.allSettled([
       fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}`, this.config),
-      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/despesas?ano=2026&itens=100&ordem=DESC&ordenarPor=dataDocumento`, this.config),
+      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/despesas?ano=${year}&itens=100&ordem=DESC&ordenarPor=dataDocumento`, this.config),
       fetchJson(`https://dadosabertos.camara.leg.br/api/v2/proposicoes?idDeputadoAutor=${id}&${projectTypes}&itens=100&ordem=DESC&ordenarPor=id`, this.config),
-      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/discursos?dataInicio=2026-01-01&dataFim=${today}&itens=5&ordem=DESC&ordenarPor=dataHoraInicio`, this.config),
-      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/eventos?dataInicio=2026-01-01&dataFim=${today}&itens=100&ordem=DESC&ordenarPor=dataHoraInicio`, this.config),
+      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/discursos?dataInicio=${year}-01-01&dataFim=${today}&itens=5&ordem=DESC&ordenarPor=dataHoraInicio`, this.config),
+      fetchJson(`https://dadosabertos.camara.leg.br/api/v2/deputados/${id}/eventos?dataInicio=${year}-01-01&dataFim=${today}&itens=100&ordem=DESC&ordenarPor=dataHoraInicio`, this.config),
       fetchJson(`https://dadosabertos.camara.leg.br/api/v2/votacoes?dataInicio=${voteStartDate}&dataFim=${today}&itens=12&ordem=DESC&ordenarPor=dataHoraRegistro`, this.config),
     ]);
     const expenseRows = expenses.status === 'fulfilled' ? expenses.value.dados || [] : [];
@@ -613,16 +642,16 @@ class LegislativeService {
     return {
       profileVersion: LEGISLATIVE_PROFILE_VERSION,
       chamber: 'Câmara dos Deputados',
-      profile: profile.status === 'fulfilled' ? profile.value.dados : null,
+      profile: profile.status === 'fulfilled' ? publicDeputyProfile(profile.value.dados) : null,
       expenses: {
-        year: 2026,
+        year,
         recordsShown: expenseRows.length,
         totalShown: expenseRows.reduce((sum, row) => sum + Number(row.valorLiquido || 0), 0),
         partial: expenseRows.length === 100,
         byCategory: [...expenseCategories.values()].sort((left, right) => right.value - left.value),
       },
       activity: {
-        period: { from: '2026-01-01', to: today },
+        period: { from: `${year}-01-01`, to: today },
         officialEventParticipations: eventRows.length,
         eventParticipationsPartial: eventRows.length === 100,
         nominalVotesInspected: voteSessions.length,
@@ -676,7 +705,7 @@ class LegislativeService {
     return {
       profileVersion: LEGISLATIVE_PROFILE_VERSION,
       chamber: 'Senado Federal',
-      profile,
+      profile: publicSenatorProfile(profile),
       expenses: null,
       activity: {
         projectsReturned: authorshipRows.length,
@@ -704,6 +733,8 @@ class LegislativeService {
 
 module.exports = {
   enrichCandidatesWithLegislativeLinks,
+  publicDeputyProfile,
+  publicSenatorProfile,
   LegislativeService,
   effectEvidence,
   isEnactedStatus,
