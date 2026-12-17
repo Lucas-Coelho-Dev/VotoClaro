@@ -12,6 +12,7 @@ const {
   synchronizer,
   legislativeService,
   voteIndex,
+  candidacyHistoryService,
   geographyService,
   governmentPlanService,
   assetHistoryService,
@@ -722,7 +723,8 @@ app.get('/api/v1/candidates/:id/mandate', heavyRateLimit, async (request, respon
       : null;
     if (memberVotes?.state === 'UNAVAILABLE' && config.voteIndexEnabled) voteIndex.ensureFresh();
     response.setHeader('Cache-Control', memberVotes?.state === 'UNAVAILABLE' ? 'no-store' : 'public, max-age=300, stale-while-revalidate=1800');
-    return response.json({ data: buildMandateCard(candidate, { editorial, memberVotes }) });
+    const history = await candidacyHistoryService.get(candidate).catch(() => null);
+    return response.json({ data: buildMandateCard(candidate, { editorial, memberVotes, history }) });
   } catch (error) {
     return next(error);
   }

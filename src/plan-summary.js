@@ -6,7 +6,7 @@ const {
   LOCAL_LLM_PROMPT_VERSION,
 } = require('./local-llm');
 
-const SUMMARY_VERSION = 'thematic-v8';
+const SUMMARY_VERSION = 'thematic-v9';
 const MAX_PAGES = 350;
 const MAX_TEXT_CHARACTERS = 3_000_000;
 const MAX_PROPOSALS_PER_THEME = 3;
@@ -60,7 +60,7 @@ const THEMES = Object.freeze([
 ]);
 
 const ACTION_TERMS = [
-  'ampli*', 'assegur*', 'aumentar', 'capacit*', 'constru*', 'criar', 'criacao', 'defender', 'defendemos',
+  'ampli*', 'apoiar', 'assegur*', 'aumentar', 'capacit*', 'constru*', 'criar', 'criacao', 'defender', 'defendemos',
   'desenvolv*', 'destin*', 'estabelec*', 'estimular', 'expandir', 'fomentar', 'fortalec*',
   'garant*', 'implant*', 'implement*', 'incentiv*', 'institu*', 'integr*', 'invest*', 'moderniz*',
   'oferecer', 'pretend*', 'prioriz*', 'promov*', 'propomos', 'propor', 'qualific*', 'recuper*', 'reduz*',
@@ -232,11 +232,36 @@ function themeHits(normalizedSentence) {
   })).filter((theme) => theme.hits > 0);
 }
 
+// Planos costumam colar itens sem pontuação ("...para os jovens Apoiar as prefeituras").
+// Um verbo no infinitivo com inicial maiúscula no meio da frase marca o começo de outro item.
+const GLUED_ITEM = /(?<=[a-zà-öø-ÿ,)])\s+(?=[A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ]{2,}(?:ar|er|ir)\s)/u;
+
+// Proposta é intenção para o futuro. Balanço de gestão ("arrumamos as contas") e diagnóstico
+// ("faltam escolas") podem citar o tema, mas não dizem o que a candidatura promete fazer.
+const RETROSPECTIVE_MARKERS = /\b(?:fizemos|conseguimos|entregamos|inauguramos|realizamos|conquistamos|tiramos|deixamos|foi|foram|j[aá] (?:est[aá]|temos|fizemos|entregamos)|nos [uú]ltimos \d+ anos|(?:em|durante) (?:a |nossa |esta )?(?:nossa )?gest[aã]o|no nosso governo|nosso primeiro mandato)\b/iu;
+const FIRST_PLURAL_VERB = /\b[a-zà-ú]{3,}(?:amos|emos|imos)\b/giu;
+const NON_VERB_PLURAL = /^(?:vamos|iremos|faremos|temos|somos|podemos|devemos|queremos|pretendemos|propomos|defendemos|precisamos|acreditamos|sabemos)$/iu;
+const FUTURE_INTENT = /\b(?:vamos|iremos|ir[aá]|ir[aã]o|pretendemos|propomos|defendemos|queremos|nosso compromisso|nossa proposta|ser[aá]|ser[aã]o|[a-zà-ú]{3,}remos|meta|metas)\b/iu;
+const DIAGNOSTIC_START = /^(?:faltam?|h[aá]|existem?|temos|o (?:estado|brasil|pa[ií]s|munic[ií]pio) (?:tem|possui|enfrenta|vive|sofre)|hoje|atualmente|infelizmente)\b/iu;
+const INFINITIVE_START = /^(?:[a-zà-ú]+(?:ar|er|ir|or))(?:\s|$)/iu;
+
+function proposalIntent(sentence) {
+  const text = String(sentence || '').trim();
+  const lower = searchable(text);
+  if (DIAGNOSTIC_START.test(lower) && !FUTURE_INTENT.test(text)) return 'DIAGNOSTIC';
+  const pluralVerbs = (text.match(FIRST_PLURAL_VERB) || []).filter((word) => !NON_VERB_PLURAL.test(word));
+  const looksPast = RETROSPECTIVE_MARKERS.test(text) || pluralVerbs.length >= 2;
+  if (looksPast && !/\b(?:vamos|iremos|pretendemos|pretende|propomos|prop[oõ]e|[a-zà-ú]{3,}remos)\b/iu.test(text)) return 'RETROSPECTIVE';
+  if (INFINITIVE_START.test(lower) || FUTURE_INTENT.test(text) || /^(?:cria[cç][aã]o|amplia[cç][aã]o|implanta[cç][aã]o|constru[cç][aã]o|programa|meta|proposta|objetivo)\b/iu.test(lower)) return 'PROPOSAL';
+  return 'UNCLEAR';
+}
+
 function sentenceCandidates(text) {
   const normalizedText = normalizePdfText(text);
   if (!normalizedText) return [];
   return normalizedText
     .split(/(?<=[.!?;])\s+(?=[A-ZÀ-ÖØ-Ý0-9])|\n+(?=\s*\d{1,3}\s+[A-ZÀ-ÖØ-Ý])|\s+[•·]\s+/u)
+    .flatMap((sentence) => sentence.split(GLUED_ITEM))
     .map((sentence) => cleanSentenceStart(sentence.replace(/\n+/g, ' ')))
     .filter((sentence) => sentence.length >= 45 && sentence.length <= 520)
     // A lowercase beginning usually means the page started in the middle of a sentence.
@@ -371,6 +396,7 @@ function scoreSentence(sentence, pageNumber, section) {
   const actionHits = ACTION_TERMS.reduce((total, term) => total + (containsTerm(normalized, term) ? 1 : 0), 0);
   const themes = themeHits(normalized);
   if (!actionHits || !themes.length) return null;
+  if (['DIAGNOSTIC', 'RETROSPECTIVE'].includes(proposalIntent(sentence))) return null;
   const numericBonus = /\b\d+[\d.,%]*\b/.test(sentence) ? 1 : 0;
   const lengthBonus = sentence.length >= 90 && sentence.length <= 380 ? 2 : 0;
   return {

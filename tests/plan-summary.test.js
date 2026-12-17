@@ -23,7 +23,7 @@ const pages = [
 test('organiza propostas nos nove temas fixos e preserva capítulo e página', () => {
   const summary = summarizeExtractedPages(pages, { pages: 40 });
   assert.equal(summary.available, true);
-  assert.equal(summary.version, 'thematic-v8');
+  assert.equal(summary.version, 'thematic-v9');
   assert.equal(summary.themeSummaries.length, 9);
   assert.deepEqual(summary.themeSummaries.map((theme) => theme.label), THEMES.map((theme) => theme.label));
   assert.equal(summary.themeSummaries.every((theme) => theme.status === 'FOUND'), true);
@@ -234,4 +234,19 @@ test('separa item numerado que vem depois de uma introdução terminada em dois-
   const security = summary.themeSummaries.find((theme) => theme.id === 'seguranca-publica-crime-organizado');
   assert.equal(security.proposalCount, 1);
   assert.match(security.proposals[0].text, /^Proposta de retomada territorial/);
+});
+
+test('balanço de gestão e diagnóstico não viram proposta; itens colados são separados', () => {
+  const summary = summarizeExtractedPages([
+    { page: 2, text: 'Faltam escolas técnicas profissionalizantes e ensino em tempo integral.' },
+    { page: 4, text: 'Arrumamos as contas, recuperamos a rede de saúde, aumentamos o ensino em tempo integral, e fizemos o BRT renascer e ser ampliado, levando mais conforto, rapidez e segurança pra quem usa transporte público.' },
+    { page: 6, text: 'Expandir o ensino médio profissionalizante em tempo integral em todo o estado e de acordo com as vocações econômicas de cada região, garantindo mais oportunidades para os nossos jovens Apoiar as prefeituras na educação inclusiva e na assistência às famílias de crianças com autismo.' },
+  ], { pages: 6 });
+  const education = summary.themeSummaries.find((theme) => theme.id === 'educacao');
+  const texts = education.proposals.map((proposal) => proposal.text);
+  assert.equal(texts.some((text) => /^Faltam/.test(text)), false);
+  assert.equal(texts.some((text) => /Arrumamos/.test(text)), false);
+  assert.ok(texts.some((text) => /^Expandir o ensino médio/.test(text) && !/Apoiar as prefeituras/.test(text)));
+  assert.ok(texts.some((text) => /^Apoiar as prefeituras/.test(text)));
+  assert.ok(education.proposals.every((proposal) => proposal.page === 6));
 });

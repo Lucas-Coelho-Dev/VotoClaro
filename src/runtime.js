@@ -11,6 +11,7 @@ const { LocalLlmClient } = require('./local-llm');
 const { CandidateIdentityVault, IntegrityService } = require('./integrity');
 const { AssetHistoryService } = require('./asset-history');
 const { VoteIndex } = require('./vote-index');
+const { CandidacyHistoryService } = require('./candidacy-history');
 
 const store = new SnapshotStore(config);
 const photoSynchronizer = new CandidatePhotoSync(config, store);
@@ -29,6 +30,7 @@ const governmentPlanSummaryService = new GovernmentPlanSummaryService(
 );
 const integrityService = new IntegrityService(config, identityVault);
 const voteIndex = new VoteIndex(config);
+const candidacyHistoryService = new CandidacyHistoryService(config);
 let initialization = null;
 
 async function initializeRuntime() {
@@ -55,5 +57,6 @@ module.exports = {
   identityVault,
   integrityService,
   voteIndex,
+  candidacyHistoryService,
   initializeRuntime,
 };

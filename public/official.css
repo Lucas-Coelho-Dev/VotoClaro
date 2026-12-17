@@ -988,3 +988,20 @@ a { color: var(--violet); }
 @media (prefers-reduced-motion: reduce) {
   .mandate-toggle::before, .mandate-toggle::after, .candidate-card { transition: none; }
 }
+
+/* Ficha enxuta (3.2): só o relevante, o resto escondido ou recolhido */
+.detail-section[hidden] { display: none; }
+.proposals-section { border: 2px solid var(--ink); border-radius: 24px; padding: 22px 24px; background: #fff; }
+.proposals-subtitle { margin: 22px 0 10px; font-family: var(--display); font-size: 18px; }
+.proposals-lead { margin: 0 0 12px; color: var(--muted); }
+.proposal-card .proposal-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.proposal-card p { margin: 8px 0 0; }
+.proposal-meta { color: var(--muted); font-size: 13px; }
+.legislative-more, .provenance-details { margin-top: 14px; }
+.legislative-more > summary, .provenance-details > summary { cursor: pointer; font-family: var(--display); font-weight: 700; }
+.provenance-details { padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; }
+.plan-source-line { margin: 14px 0 0; }
+.integrity-clear { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--paper); font-weight: 600; }
+@media (max-width: 640px) { .proposals-section { padding: 16px; border-radius: 18px; } }
+.mandate-footer { margin: 0; padding: 12px 24px 16px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .mandate-footer { padding: 12px 16px 14px; } }

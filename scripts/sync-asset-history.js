@@ -5,6 +5,7 @@ const AdmZip = require('adm-zip');
 const { parse } = require('csv-parse/sync');
 const { config, store, initializeRuntime } = require('../src/runtime');
 const { electionRecord, HISTORY_VERSION } = require('../src/asset-history');
+const { candidaciesFromRows, HISTORY_YEARS, HISTORY_VERSION: CANDIDACY_HISTORY_VERSION } = require('../src/candidacy-history');
 
 const YEARS = [2018, 2022];
 
@@ -139,6 +140,34 @@ async function synchronizeAssetHistory() {
   await fs.writeFile(temporary, JSON.stringify(payload), 'utf8');
   await fs.rename(temporary, target);
   console.log(`Histórico patrimonial salvo para ${Object.keys(output).length} candidaturas atuais.`);
+
+  // Candidaturas e mandatos anteriores (gerais e municipais), mesmo vínculo por CPF exato.
+  const candidacies = {};
+  for (const year of HISTORY_YEARS) {
+    console.log(`Cruzando candidaturas de ${year}...`);
+    let rows;
+    try {
+      rows = await downloadRecords(candidateUrl(year));
+    } catch (error) {
+      console.error(`Candidaturas de ${year} indisponíveis: ${error.message}`);
+      continue;
+    }
+    const byCurrent = candidaciesFromRows(rows, year, currentCpfToIds);
+    for (const [currentId, records] of Object.entries(byCurrent)) {
+      candidacies[currentId] = [...(candidacies[currentId] || []), ...records];
+    }
+  }
+  const candidacyTarget = path.join(config.dataDir, 'historical-candidacies.json');
+  const candidacyTemporary = `${candidacyTarget}.${process.pid}.tmp`;
+  await fs.writeFile(candidacyTemporary, JSON.stringify({
+    version: CANDIDACY_HISTORY_VERSION,
+    generatedAt: new Date().toISOString(),
+    matching: 'CPF exato consultado em memória e descartado antes da gravação.',
+    years: HISTORY_YEARS,
+    candidates: candidacies,
+  }), 'utf8');
+  await fs.rename(candidacyTemporary, candidacyTarget);
+  console.log(`Histórico de candidaturas salvo para ${Object.keys(candidacies).length} candidaturas atuais.`);
   return { generatedAt: payload.generatedAt, candidates: Object.keys(output).length };
 }
 

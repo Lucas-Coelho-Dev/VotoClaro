@@ -47,13 +47,33 @@ function countBy(items, field, labels) {
     .map((key) => ({ key, label: labels[key], count: counts.get(key) }));
 }
 
-function officeRow(candidate) {
+function historyView(history) {
+  const items = history?.items || [];
+  const mandates = items.filter((item) => item.elected === true);
+  const others = items.filter((item) => item.elected !== true);
+  return {
+    loaded: history?.state === 'AVAILABLE',
+    mandates: mandates.map(({ year, office, place, party, result, source }) => ({ year, office, place, party, result, source })),
+    otherCandidacies: others.map(({ year, office, place, party, result, source }) => ({ year, office, place, party, result, source })),
+  };
+}
+
+function officeRow(candidate, history) {
   const link = candidate.legislative;
+  const past = historyView(history);
+  const last = past.mandates[0];
   if (!link) {
     return {
-      state: 'NONE',
-      summary: 'Sem mandato federal em exercício encontrado nas fontes consultadas',
-      coverage: 'Câmara e Senado são acompanhados hoje. Assembleias, governos estaduais e prefeituras entram por etapas, com o mesmo critério para todos.',
+      state: last ? 'PAST_ONLY' : 'NONE',
+      summary: last
+        ? `Último mandato: ${last.office.toLowerCase()}, ${last.place}, eleição de ${last.year}`
+        : past.loaded && past.otherCandidacies.length
+          ? 'Sem mandato anterior encontrado; já se candidatou antes'
+          : 'Sem mandato encontrado nas fontes consultadas',
+      ...past,
+      coverage: past.loaded
+        ? 'Eleições de 2014 a 2024 no TSE, ligadas pelo CPF exato. O cargo em exercício hoje é confirmado na Câmara e no Senado; Assembleias, governos e prefeituras entram por etapas.'
+        : 'O histórico de eleições anteriores ainda não foi carregado neste servidor.',
     };
   }
   const isSenate = link.chamber === 'SENADO';
@@ -64,6 +84,7 @@ function officeRow(candidate) {
     linkMethod: link.matchMethod || null,
     note: link.reconfirmed === false ? 'Vínculo herdado da última consulta: a Casa não respondeu na atualização mais recente.' : null,
     officialUrl: link.profileUrl || null,
+    ...past,
   };
 }
 
@@ -243,11 +264,11 @@ function checksRow(checks) {
   };
 }
 
-function buildMandateCard(candidate, { editorial, memberVotes = null, now = new Date() }) {
+function buildMandateCard(candidate, { editorial, memberVotes = null, history = null, now = new Date() }) {
   const keys = personKeys(candidate);
   const mine = (items) => items.filter((item) => personMatches(item, keys));
   const rows = {
-    office: officeRow(candidate),
+    office: officeRow(candidate, history),
     promises: promisesRow(mine(editorial.promises)),
     votes: votesRow(candidate, memberVotes, editorial.propositions),
     cases: casesRow(mine(editorial.cases)),

@@ -573,7 +573,7 @@ async function openCandidate(id, options = {}) {
     loadCandidateHistory(id);
     loadIntegrity(id);
     loadMandate(id);
-    if (payload.data.legislative) loadLegislative(id);
+    loadProposals(payload.data);
     if (elements.popularSection) registerCandidateView(id);
   } catch {
     elements.candidateDetail.innerHTML = '<div class="detail-body"><div class="not-published">Não foi possível carregar este registro oficial agora.</div></div>';
@@ -645,12 +645,12 @@ function renderCandidateDetail(candidate, snapshot) {
     .filter(Boolean)
     .join(' · ');
   const planEligible = ['GOVERNADOR', 'PRESIDENTE'].includes(String(candidate.office || '').toUpperCase());
-  const governmentPlan = planEligible
-    ? `<section class="detail-section"><h3>Plano de governo</h3><div id="governmentPlanData"><div class="not-published"><strong>Documento entregue ao TSE.</strong><br>O vínculo usa o identificador oficial desta candidatura.<br><button class="secondary-button" type="button" data-load-government-plan="${escapeHtml(candidate.id)}">Ver resumo e plano oficial</button></div></div></section>`
-    : `<section class="detail-section"><h3>Plano de governo</h3><div class="not-published"><strong>Este cargo não entrega plano de governo individual nesse conjunto do TSE.</strong><br>Planos de governo são publicados para presidente e governador. Para cargos legislativos, o histórico verificável de normas aparece abaixo quando há vínculo oficial exato.</div></section>`;
-  const legislativeHistory = candidate.legislative
-    ? '<section class="detail-section"><h3>Painel do mandato anterior</h3><div id="legislativeData"><div class="mini-loading">Confirmando atuação, despesas, projetos e normas nas fontes legislativas oficiais…</div></div></section>'
-    : '<section class="detail-section"><h3>Painel do mandato anterior</h3><div class="not-published">Não há correspondência exata com um mandato parlamentar em exercício nas listas atuais da Câmara ou do Senado. Por segurança, nenhum projeto, voto, despesa ou norma é atribuído apenas por semelhança de nome.</div></section>';
+  // "O que propõe": plano de governo (presidente e governador) ou, sem plano, o que propôs em leis e projetos.
+  // Sem nenhum dos dois, a seção não aparece.
+  const hasProposalSource = planEligible || Boolean(candidate.legislative);
+  const proposalsSection = hasProposalSource
+    ? `<section class="detail-section proposals-section" id="proposalsSection"><h3>O que propõe</h3><div id="proposalsData"><div class="mini-loading">${planEligible ? 'Lendo o plano de governo entregue ao TSE…' : 'Buscando projetos e leis de autoria confirmada…'}</div></div></section>`
+    : '';
   const ticketEligible = ['PRESIDENTE', 'GOVERNADOR', 'SENADOR'].includes(String(candidate.office || '').toUpperCase());
   const runningMates = Array.isArray(candidate.runningMates) ? candidate.runningMates : [];
   const ticket = ticketEligible
@@ -665,32 +665,29 @@ function renderCandidateDetail(candidate, snapshot) {
       <div class="detail-hero-main">${avatarHtml(candidate)}<div><span class="status-pill ${statusClass(candidate.statusGroup)}">${escapeHtml(statusLabel(candidate.statusGroup, candidate.status))}</span><h2>${escapeHtml(candidate.ballotName)}</h2><p>${escapeHtml(candidate.name)}, ${escapeHtml(candidate.office || '')} (${escapeHtml(candidate.uf || 'BR')}), ${escapeHtml(candidate.party)}</p>${ballotNumberCells(candidate.ballotNumber)}</div>${partyMarkHtml(candidate)}</div>
     </div>
     <div class="detail-body">
-      <div class="provenance-banner"><span>✓ Dados reproduzidos da publicação oficial do TSE</span><span>Importado em ${formatDate(snapshot.importedAt)}</span></div>
       <div class="detail-actions"><button class="primary-button" type="button" data-colinha-candidate="${escapeHtml(candidate.id)}">Adicionar à colinha</button><button class="secondary-button" type="button" data-compare-candidate="${escapeHtml(candidate.id)}">Comparar</button></div>
-      <section class="mandate-card" aria-labelledby="mandateTitle"><div class="mandate-card-head"><h3 id="mandateTitle">Mandato</h3><p>O que essa pessoa fez no cargo. Toque numa linha para ver o detalhe e a fonte.</p></div><div id="mandateRows" aria-live="polite"><div class="mini-loading">Buscando votações, processos e checagens nas fontes oficiais…</div></div></section>
-      <section class="detail-section"><h3>Informações principais</h3><div class="fact-grid">
+      <section class="mandate-card" aria-labelledby="mandateTitle"><div class="mandate-card-head"><h3 id="mandateTitle">Mandato</h3><p>Cargos que ocupou, como vota, processos e checagens. Toque numa linha para ver o detalhe e a fonte.</p></div><div id="mandateRows" aria-live="polite"><div class="mini-loading">Buscando mandatos, votações, processos e checagens…</div></div></section>
+      ${proposalsSection}
+      ${hasProposalSource ? `<section class="detail-section official-question-section"><h3>Pergunte aos documentos oficiais</h3><div class="question-suggestions"><button type="button" data-question-suggestion="O que esta candidatura propõe para educação?">Propostas para educação</button><button type="button" data-question-suggestion="O documento explica como financiar as propostas?">Como pretende financiar?</button><button type="button" data-question-suggestion="Quais leis desta pessoa podem afetar trabalhadores e o que a fonte confirma?">Leis que afetam trabalhadores</button></div><form id="officialQuestionForm" data-official-question-form data-candidate-id="${escapeHtml(candidate.id)}"><label for="officialQuestionInput">Sua pergunta</label><div class="official-question-input"><input id="officialQuestionInput" name="question" minlength="10" maxlength="240" required placeholder="Ex.: o que propõe para saúde?"><button class="primary-button" type="submit">Perguntar</button></div></form><p class="method-note">Responde só com o plano oficial e as leis com autoria confirmada, sempre com a página ou o link.</p><div id="officialQuestionResult" aria-live="polite"></div></section>` : ''}
+      <section class="detail-section"><h3>Quem é</h3><div class="fact-grid">
         ${fact('Cargo', candidate.office)}${fact('Situação do registro', registrationStatus)}
         ${fact('Partido', [candidate.party, candidate.partyName].filter(Boolean).join(' — '))}${fact('UF / unidade eleitoral', [candidate.uf, candidate.electionUnitName].filter(Boolean).join(' — '))}
-        ${optionalFact('Aliança eleitoral', electoralAlliance)}${fact('Inserida na urna', formatFlag(candidate.insertedInBallot, 'Sim', 'Ainda não'))}
-        ${fact('Reeleição declarada', formatFlag(candidate.reelection))}${optionalFact('Idade na posse', candidate.ageAtTakingOffice ? `${candidate.ageAtTakingOffice} anos` : '')}
+        ${optionalFact('Aliança eleitoral', electoralAlliance)}${optionalFact('Idade na posse', candidate.ageAtTakingOffice ? `${candidate.ageAtTakingOffice} anos` : '')}
         ${optionalFact('Ocupação', candidate.occupation)}${optionalFact('Escolaridade', candidate.education)}${fact('Faixa ideológica do partido', partyIdeologyLabel(candidate, true))}
-      </div><p class="method-note ideology-method-note">A faixa ideológica se refere ao partido na pesquisa acadêmica, não à posição individual da pessoa candidata. <a href="/methodology.html#ideologia-partidaria">Ver fonte, limites e ressalvas</a>.</p></section>
+      </div><p class="method-note ideology-method-note">A faixa ideológica é do partido, segundo pesquisa acadêmica, e não da pessoa. <a href="/methodology.html#ideologia-partidaria">Ver fonte e limites</a>.</p></section>
       ${ticket}
-      <section class="detail-section"><h3>Evolução patrimonial declarada</h3>${assets}<div id="assetHistoryData"><div class="mini-loading">Cruzando eleições anteriores pelo identificador oficial protegido…</div></div></section>
-      <section class="detail-section"><h3>Financiamento da campanha</h3>${finance}</section>
-      ${governmentPlan}
-      ${legislativeHistory}
-      <section class="detail-section official-question-section"><h3>Pergunte aos documentos oficiais</h3><p class="method-note">A IA recebe somente trechos do plano oficial e itens legislativos com vínculo confirmado. Ela não pesquisa opinião, notícia ou internet aberta.</p><div class="question-suggestions"><button type="button" data-question-suggestion="O que esta candidatura propõe para educação?">Propostas para educação</button><button type="button" data-question-suggestion="O documento explica como financiar as propostas?">Como pretende financiar?</button><button type="button" data-question-suggestion="Quais leis desta pessoa podem afetar trabalhadores e o que a fonte confirma?">Leis que afetam trabalhadores</button></div><form id="officialQuestionForm" data-official-question-form data-candidate-id="${escapeHtml(candidate.id)}"><label for="officialQuestionInput">Sua pergunta</label><div class="official-question-input"><input id="officialQuestionInput" name="question" minlength="10" maxlength="240" required placeholder="Ex.: em quais páginas fala de saúde?"><button class="primary-button" type="submit">Perguntar</button></div></form><div id="officialQuestionResult" aria-live="polite"></div></section>
-      <section class="detail-section"><h3>O que mudou?</h3><div id="candidateHistoryData"><div class="mini-loading">Comparando versões oficiais importadas…</div></div></section>
-      <section class="detail-section"><h3>Fiscalização, dinheiro público e integridade</h3><div id="integrityData"><div class="mini-loading">Consultando TCU, TSE e fontes oficiais de transparência…</div></div></section>
-      <section class="detail-section"><h3>Redes sociais declaradas</h3>${social}</section>
-      <section class="detail-section"><h3>Proveniência</h3><div class="source-list">${sources}</div><p class="muted">Checksum da importação: ${escapeHtml(snapshot.checksum)}</p></section>
+      <section class="detail-section"><h3>Patrimônio declarado</h3>${assets}<div id="assetHistoryData"></div></section>
+      <section class="detail-section"><h3>Dinheiro da campanha</h3>${finance}</section>
+      <section class="detail-section" id="integritySection"><h3>Contas públicas e sanções</h3><div id="integrityData"><div class="mini-loading">Consultando TCU e cadastros oficiais…</div></div></section>
+      <section class="detail-section" id="candidateHistorySection" hidden><h3>O que mudou no registro</h3><div id="candidateHistoryData"></div></section>
+      ${candidate.socialLinks.length ? `<section class="detail-section"><h3>Redes sociais declaradas</h3>${social}</section>` : ''}
+      <details class="detail-section provenance-details"><summary>De onde vêm estes dados</summary><div class="provenance-banner"><span>Dados reproduzidos da publicação oficial do TSE</span><span>Importado em ${formatDate(snapshot.importedAt)}</span></div><div class="source-list">${sources}</div><p class="muted">Checksum da importação: ${escapeHtml(snapshot.checksum)}</p></details>
     </div>`;
   bindImageFallbacks(elements.candidateDetail);
 }
 
 const MANDATE_ROW_LABELS = {
-  office: 'Cargo',
+  office: 'Cargos',
   promises: 'Promessas',
   votes: 'Votos que importam',
   cases: 'Processos',
@@ -773,7 +770,10 @@ function votesRowBody(row) {
 
 function mandateRowBody(key, row) {
   if (key === 'office') {
-    return `${row.coverage ? `<p>${escapeHtml(row.coverage)}</p>` : ''}${row.note ? `<p>${escapeHtml(row.note)}</p>` : ''}${row.linkMethod ? `<p class="mandate-fine">Como o vínculo foi feito: ${escapeHtml(row.linkMethod)}</p>` : ''}${row.officialUrl ? `<p>${externalLink(row.officialUrl, 'Página oficial do mandato')}</p>` : ''}`;
+    const pastLine = (item) => `<li><strong>${escapeHtml(item.office)}</strong>, ${escapeHtml(item.place)}, eleição de ${escapeHtml(item.year)}${item.party ? ` (${escapeHtml(item.party)})` : ''}${item.result && !item.elected ? `: ${escapeHtml(item.result.toLowerCase())}` : ''} <small>${externalLink(item.source?.url, 'TSE')}</small></li>`;
+    const mandates = row.mandates?.length ? `<div class="vote-line"><span>Mandatos anteriores (eleito)</span><ul class="impact-list">${row.mandates.map(pastLine).join('')}</ul></div>` : '';
+    const others = row.otherCandidacies?.length ? `<div class="vote-line"><span>Outras candidaturas</span><ul class="impact-list">${row.otherCandidacies.map(pastLine).join('')}</ul></div>` : '';
+    return `${row.note ? `<p>${escapeHtml(row.note)}</p>` : ''}${row.officialUrl ? `<p>${externalLink(row.officialUrl, 'Página oficial do mandato atual')}</p>` : ''}${mandates}${others}${row.coverage ? `<p class="mandate-fine">${escapeHtml(row.coverage)}</p>` : ''}`;
   }
   if (key === 'promises') {
     if (!row.items.length) return `<p>${escapeHtml(row.coverage || '')}</p>`;
@@ -799,11 +799,22 @@ function mandateRowSummary(key, row) {
   return row.summary || '';
 }
 
+const MANDATE_FILLED_STATES = new Set(['available', 'verified', 'past_only', 'not_reconfirmed']);
+const MANDATE_EMPTY_LABELS = { office: 'mandatos', promises: 'promessas acompanhadas', votes: 'votações no Congresso', cases: 'processos', checks: 'checagens' };
+
+// Só aparecem as linhas com informação. O que não tem registro vira uma linha discreta no fim,
+// com o mesmo critério para todas as candidaturas.
 function renderMandate(card) {
-  return `<div class="mandate-rows">${card.order.map((key) => {
+  const keys = card.order.filter((key) => key !== 'updated');
+  const filled = keys.filter((key) => MANDATE_FILLED_STATES.has(String(card.rows[key].state || '').toLowerCase()));
+  if (!filled.length) return '';
+  const empty = keys.filter((key) => !filled.includes(key)).map((key) => MANDATE_EMPTY_LABELS[key]);
+  const updated = card.rows.updated;
+  const rows = filled.map((key) => {
     const row = card.rows[key];
     return `<details class="mandate-row" data-state="${escapeHtml(String(row.state || '').toLowerCase())}"><summary><span class="mandate-label">${escapeHtml(MANDATE_ROW_LABELS[key])}</span><span class="mandate-value">${escapeHtml(mandateRowSummary(key, row))}</span><span class="mandate-toggle" aria-hidden="true"></span></summary><div class="mandate-body">${mandateRowBody(key, row)}</div></details>`;
-  }).join('')}</div>`;
+  }).join('');
+  return `<div class="mandate-rows">${rows}</div><p class="mandate-footer">${empty.length ? `Sem registros de ${escapeHtml(empty.join(', '))}. ` : ''}${escapeHtml(mandateRowSummary('updated', updated))}. <a href="/methodology.html#mandato">Como este card é montado</a></p>`;
 }
 
 async function loadMandate(id) {
@@ -812,7 +823,9 @@ async function loadMandate(id) {
   try {
     const payload = await requestJson(`/api/v1/candidates/${encodeURIComponent(id)}/mandate`);
     if (state.activeCandidateId !== String(id)) return;
-    container.innerHTML = renderMandate(payload.data);
+    const html = renderMandate(payload.data);
+    if (!html) { container.closest('.mandate-card')?.remove(); return; }
+    container.innerHTML = html;
   } catch {
     container.innerHTML = '<div class="not-published">Não foi possível montar o card Mandato agora. As demais informações oficiais continuam abaixo.</div>';
   }
@@ -824,6 +837,7 @@ async function loadAssetHistory(id) {
   try {
     const payload = await requestJson(`/api/v1/candidates/${encodeURIComponent(id)}/assets/history`);
     const history = payload.data;
+    if (!history.elections || history.elections.length < 2) { container.innerHTML = ''; return; }
     const rows = history.elections.map((election) => {
       const change = election.changeFromPrevious;
       const changeText = !change ? 'Primeira eleição localizada' : `${change.absolute >= 0 ? '+' : '−'} ${formatCurrency(Math.abs(change.absolute))}${change.percentage === null ? '' : ` (${change.percentage >= 0 ? '+' : ''}${change.percentage.toFixed(1).replace('.', ',')}%)`} desde ${change.previousYear}`;
@@ -832,7 +846,7 @@ async function loadAssetHistory(id) {
     }).join('');
     container.innerHTML = `<div class="asset-history-grid">${rows}</div><div class="asset-caveats"><strong>Contexto obrigatório</strong>${history.caveats.map((item) => `<p>${escapeHtml(item)}</p>`).join('')}<small>${escapeHtml(history.matching)}</small></div>`;
   } catch {
-    container.innerHTML = '<div class="not-published">O histórico de eleições anteriores não respondeu agora. A declaração atual acima permanece disponível.</div>';
+    container.innerHTML = '';
   }
 }
 
@@ -841,13 +855,11 @@ async function loadCandidateHistory(id) {
   if (!container) return;
   try {
     const payload = await requestJson(`/api/v1/candidates/${encodeURIComponent(id)}/history`);
-    if (!payload.data.length) {
-      container.innerHTML = `<div class="not-published"><strong>Nenhuma mudança registrada nas versões preservadas.</strong><br>${escapeHtml(payload.note)}</div>`;
-      return;
-    }
+    if (!payload.data.length) return; // nada mudou: a seção continua escondida
+    byId('candidateHistorySection')?.removeAttribute('hidden');
     container.innerHTML = `<div class="candidate-change-list">${payload.data.map((event) => `<article><time>${formatDate(event.detectedAt)}</time><div><strong>${escapeHtml(event.label || event.type)}</strong>${event.before !== undefined || event.after !== undefined ? `<p>${escapeHtml(historyValue(event.before))} → ${escapeHtml(historyValue(event.after))}</p>` : ''}${event.resolutionNote ? `<p>${escapeHtml(event.resolutionNote)}</p>` : ''}<small>${escapeHtml(event.source || '')}</small></div></article>`).join('')}</div><p class="method-note">${escapeHtml(payload.note)}</p>`;
   } catch {
-    container.innerHTML = '<div class="not-published">Não foi possível comparar as versões preservadas agora.</div>';
+    // Sem comparação disponível, a seção fica escondida.
   }
 }
 
@@ -963,19 +975,24 @@ function renderIntegrityMoney(data) {
   return `<section class="integrity-group"><div class="integrity-group-heading"><div><span>VALORES PUBLICADOS</span><h4>Dinheiro e patrimônio declarados</h4></div><small>${legislativeFact ? 'TSE e Casa legislativa' : 'TSE'}</small></div><div class="fact-grid integrity-money-grid">${campaignFacts}${assetFacts}${legislativeFact}</div><p class="integrity-source-note">${escapeHtml(campaign.message || '')} ${escapeHtml(assets.message || '')}${legislativeFact ? ` ${escapeHtml(legislative.message || '')}` : ''}</p></section>`;
 }
 
-async function loadLegislative(id) {
+async function loadLegislative(id, { withHeading = false } = {}) {
   const container = byId('legislativeData');
-  if (!container) return;
-  container.innerHTML = '<div class="mini-loading">Confirmando autoria, projetos e normas nas fontes legislativas oficiais…</div>';
+  if (!container) return false;
   try {
     const payload = await requestJson(`/api/v1/candidates/${encodeURIComponent(id)}/legislative?v=legislative-profile-v4`);
-    container.innerHTML = renderLegislativeContent(payload.data, false, id);
+    if (state.activeCandidateId !== String(id)) return false;
+    const data = payload.data || {};
+    const laws = data.laws || [];
+    if (!laws.length) { container.innerHTML = ''; return false; }
+    container.innerHTML = `${withHeading ? '<h4 class="proposals-subtitle">Projetos e leis que apresentou no Congresso</h4>' : '<p class="proposals-lead">Projetos e leis que apresentou no Congresso, com autoria confirmada pela Casa.</p>'}<div class="proposal-list">${laws.slice(0, 3).map((proposal) => proposalCard(proposal, id)).join('')}</div><details class="legislative-more"><summary>Mais sobre a atuação no Congresso (gastos do gabinete, discursos)</summary>${renderLegislativeContent({ ...data, laws: [] }, false, id)}</details>`;
     clearTimeout(container.legislativePollTimer);
-    if (payload.data?.laws?.some((law) => ['QUEUED', 'PROCESSING'].includes(law.plainLanguage?.status))) {
-      container.legislativePollTimer = setTimeout(() => loadLegislative(id), 6000);
+    if (laws.some((law) => ['QUEUED', 'PROCESSING'].includes(law.plainLanguage?.status))) {
+      container.legislativePollTimer = setTimeout(() => loadLegislative(id, { withHeading }), 6000);
     }
+    return true;
   } catch {
-    container.innerHTML = '<div class="not-published">A Câmara ou o Senado não respondeu agora. Nenhuma lei foi atribuída sem confirmação.</div>';
+    container.innerHTML = '';
+    return false;
   }
 }
 
@@ -1011,10 +1028,22 @@ function renderLegislativePlainLanguage(proposal) {
 function renderIntegrityData(data, compact = false) {
   if (!data || data.status === 'UNAVAILABLE') {
     const retry = compact ? '' : '<button class="secondary-button integrity-retry-button" type="button" data-integrity-retry>Tentar novamente</button>';
-    return `<div class="not-published"><p>${escapeHtml(data?.message || 'As fontes oficiais não responderam agora. Nenhuma conclusão substituta foi exibida.')}</p>${retry}</div>`;
+    return `<div class="not-published"><p>Os cadastros oficiais não responderam agora.</p>${retry}</div>`;
   }
-  const methodology = compact ? '' : `<div class="integrity-methodology"><strong>Como interpretar</strong><p>${escapeHtml(data.methodology?.legalStage || '')}</p><p>${escapeHtml(data.methodology?.absence || '')}</p><p>${escapeHtml(data.methodology?.privacy || '')}</p><p>${escapeHtml(data.methodology?.datajud || '')}</p><p>${escapeHtml(data.methodology?.factCheck || '')}</p></div>`;
-  return `<div class="integrity-check"><div class="integrity-alert"><div><span>LEITURA RESPONSÁVEL</span><strong>${escapeHtml(data.summary?.label || 'Consulta oficial concluída')}</strong></div><p>${escapeHtml(data.summary?.warning || 'Cada registro é mostrado com sua situação e fonte; não há nota automática.')}</p></div>${renderIntegrityRegistry('Decisões e impedimentos do TCU', data.publicAccounts, renderTcuRecord)}${renderIntegrityRegistry('Sanções administrativas federais', data.sanctions, renderSanctionRecord)}${renderIntegrityRegistry('Processo de registro no DataJud', data.datajud, renderDatajudRecord)}${renderIntegrityRegistry('Checagens relacionadas à busca textual', data.factChecks, renderFactCheckRecord, 'FONTE SECUNDÁRIA · SEM ATRIBUIÇÃO AUTOMÁTICA')}${renderIntegrityMoney(data)}${methodology}<p class="muted">Consulta realizada em ${formatDate(data.checkedAt)}.</p></div>`;
+  // Mostra só o que foi encontrado. Fonte sem chave configurada ou que não se aplica não aparece para o eleitor.
+  const registries = [
+    ['Decisões e impedimentos do TCU', data.publicAccounts, renderTcuRecord, 'TCU'],
+    ['Sanções administrativas federais', data.sanctions, renderSanctionRecord, 'CGU (CEIS, CNEP, CEAF)'],
+    ['Processo de registro no DataJud', data.datajud, renderDatajudRecord, 'DataJud (CNJ)'],
+    ['Checagens relacionadas à busca textual', data.factChecks, renderFactCheckRecord, 'Google Fact Check', 'FONTE SECUNDÁRIA · SEM ATRIBUIÇÃO AUTOMÁTICA'],
+  ];
+  const withRecords = registries.filter(([, section]) => section?.records?.length);
+  const checkedEmpty = registries.filter(([, section]) => !section?.records?.length && section?.status === 'NONE_FOUND').map(([, , , name]) => name);
+  const found = withRecords.map(([title, section, renderer, , kind]) => renderIntegrityRegistry(title, section, renderer, kind)).join('');
+  const nothing = !withRecords.length
+    ? `<p class="integrity-clear">Nenhum registro encontrado${checkedEmpty.length ? ` em ${escapeHtml(checkedEmpty.join(', '))}` : ''}.</p>`
+    : checkedEmpty.length ? `<p class="method-note">Sem registros em: ${escapeHtml(checkedEmpty.join(', '))}.</p>` : '';
+  return `<div class="integrity-check">${withRecords.length ? `<p class="method-note">${escapeHtml(data.summary?.warning || 'Cada registro aparece com a situação e a fonte. Investigação, sanção e decisão final são estágios diferentes.')}</p>` : ''}${found}${nothing}<p class="muted">Consultado em ${formatDate(data.checkedAt)}. <a href="/methodology.html">Como ler estes registros</a></p></div>`;
 }
 
 function renderLegislativeReportForm(proposal, candidateId) {
@@ -1025,27 +1054,14 @@ function renderLegislativeReportForm(proposal, candidateId) {
 }
 
 function proposalCard(proposal, candidateId = '') {
-  const themes = proposal.themes?.length
-    ? `<div class="proposal-themes">${proposal.themes.map((theme) => `<span>${escapeHtml(theme)}</span>`).join('')}</div>`
-    : '';
-  const evidence = proposal.evidence || {
-    stage: 'ENACTED',
-    label: 'Efeito jurídico confirmado',
-    explanation: 'A fonte oficial registra uma norma gerada.',
-    impactStatus: 'NOT_MEASURED',
-    impactLabel: 'Impacto social ainda não medido nesta consulta',
-    impactExplanation: 'Não foi localizada avaliação pública oficial vinculada.',
-  };
+  const title = proposal.lawTitle || proposal.title || `${proposal.type} ${proposal.number}/${proposal.year}`;
+  const became = proposal.evidence?.stage === 'ENACTED' || proposal.normOfficialUrl;
   return `<article class="proposal-card">
-    <div class="proposal-heading"><strong>${escapeHtml(proposal.lawTitle || proposal.title || `${proposal.type} ${proposal.number}/${proposal.year}`)}</strong>${proposal.date ? `<time>proposta apresentada em ${formatDate(proposal.date, false)}</time>` : ''}</div>
-    <div class="proposal-themes"><span>${escapeHtml(proposal.authorship?.label || 'Autoria oficial confirmada')}</span></div>
-    ${themes}
+    <div class="proposal-heading"><strong>${escapeHtml(title)}</strong><span class="state-chip">${became ? 'virou lei' : 'em tramitação ou arquivada'}</span></div>
+    <p>${escapeHtml(proposal.summary || 'Ementa não publicada.')}</p>
     ${renderLegislativePlainLanguage(proposal)}
-    <div class="proposal-block"><span>O que mudou juridicamente — ementa oficial</span><p>${escapeHtml(proposal.summary || 'Ementa não publicada.')}</p></div>
-    <div class="proposal-block"><span>Confirmação da fonte legislativa</span><p>${escapeHtml(proposal.status || 'Norma gerada confirmada na consulta oficial.')}</p></div>
-    <div class="effect-evidence effect-${escapeHtml(String(evidence.stage || '').toLowerCase())}"><strong>${escapeHtml(evidence.label)}</strong><p>${escapeHtml(evidence.explanation)}</p></div>
-    <div class="effect-evidence effect-impact"><strong>${escapeHtml(evidence.impactLabel || 'Impacto na sociedade')}</strong><p>${escapeHtml(evidence.impactExplanation || 'Nenhuma medição pública oficial foi vinculada nesta consulta.')}</p></div>
-    <a class="inline-link" href="${escapeHtml(proposal.officialUrl)}" target="_blank" rel="noopener noreferrer">Conferir autoria e tramitação ↗</a>${proposal.normOfficialUrl ? ` · <a class="inline-link" href="${escapeHtml(proposal.normOfficialUrl)}" target="_blank" rel="noopener noreferrer">Abrir norma oficial ↗</a>` : ''}${renderLegislativeReportForm(proposal, candidateId)}
+    <p class="proposal-meta">${escapeHtml(proposal.authorship?.label || 'Autoria confirmada')}${proposal.date ? `, apresentada em ${formatDate(proposal.date, false)}` : ''}${proposal.status ? `. Situação: ${escapeHtml(proposal.status)}` : ''}</p>
+    <a class="inline-link" href="${escapeHtml(proposal.officialUrl)}" target="_blank" rel="noopener noreferrer">Ver tramitação ↗</a>${proposal.normOfficialUrl ? ` · <a class="inline-link" href="${escapeHtml(proposal.normOfficialUrl)}" target="_blank" rel="noopener noreferrer">Ler a lei ↗</a>` : ''}${renderLegislativeReportForm(proposal, candidateId)}
   </article>`;
 }
 
@@ -1063,9 +1079,7 @@ function renderLegislativeContent(data, includeExpenses = false, candidateId = '
   const expenseCategories = detailed && data.expenses?.byCategory?.length
     ? `<section class="mandate-subsection"><h4>Despesas por categoria</h4><div class="expense-category-list">${data.expenses.byCategory.slice(0, 8).map((item) => `<div><span>${escapeHtml(item.category)} · ${formatNumber(item.records)} ${item.records === 1 ? 'registro' : 'registros'}</span><strong>${formatCurrency(item.value)}</strong></div>`).join('')}</div><p class="method-note">Valores somados somente dentro dos registros retornados pela API; “recorte parcial” não representa o total anual completo.</p></section>`
     : '';
-  const votes = detailed && activity.recentVotes?.length
-    ? `<section class="mandate-subsection"><h4>Como votou em votações nominais recentes</h4><div class="mandate-activity-list">${activity.recentVotes.map((vote) => `<article><time>${formatDate(vote.date, false)}</time><div><strong>Voto: ${escapeHtml(vote.vote || 'não informado')}</strong><p>${escapeHtml(vote.description)}</p><a class="inline-link" href="${escapeHtml(vote.officialUrl)}" target="_blank" rel="noopener noreferrer">Conferir votação oficial ↗</a></div></article>`).join('')}</div></section>`
-    : '';
+  const votes = ''; // os votos ficam no card Mandato
   const speeches = detailed && activity.speeches?.length
     ? `<section class="mandate-subsection"><h4>Discursos recentes registrados</h4><div class="mandate-activity-list">${activity.speeches.slice(0, 5).map((speech) => `<article><time>${formatDate(speech.date, false)}</time><div><strong>${escapeHtml(speech.type || speech.phase || 'Discurso registrado')}</strong><p>${escapeHtml(speech.summary)}</p><a class="inline-link" href="${escapeHtml(speech.officialUrl)}" target="_blank" rel="noopener noreferrer">Conferir perfil oficial ↗</a></div></article>`).join('')}</div></section>`
     : '';
@@ -1078,24 +1092,45 @@ function renderLegislativeContent(data, includeExpenses = false, candidateId = '
     : '';
   const laws = data.laws?.length
     ? `<section class="mandate-subsection"><h4>Três leis ou projetos com autoria confirmada</h4><div class="proposal-list">${data.laws.slice(0, 3).map((proposal) => proposalCard(proposal, candidateId)).join('')}</div></section>`
-    : '<div class="not-published"><strong>Nenhum projeto ou norma passou por todas as confirmações deste recorte.</strong><br>Isso não prova que a pessoa nunca participou de outra matéria: a consulta cobre somente as autorias retornadas para o mandato vinculado.</div>';
+    : '';
   return `<div class="legislative-results">${facts}${coverage}${expenseCategories}${projectTypes}${votes}${speeches}${data.note ? `<p class="muted">${escapeHtml(data.note)}</p>` : ''}<p class="method-note">${escapeHtml(data.methodology?.rule || 'Recorte de normas e autorias publicado pela Casa legislativa.')} ${escapeHtml(data.methodology?.impactRule || '')}</p>${laws}${promiseComparison}<p class="muted">Consultado em ${formatDate(data.source.fetchedAt)} · <a href="${escapeHtml(data.source.url)}" target="_blank" rel="noopener noreferrer">fonte oficial</a></p></div>`;
 }
 
 async function loadGovernmentPlan(id) {
   const container = byId('governmentPlanData');
-  if (!container) return;
+  if (!container) return false;
   clearTimeout(container.planSummaryPollTimer);
   container.planSummaryCandidateId = String(id);
-  container.innerHTML = '<div class="mini-loading">Localizando e lendo o documento oficial do TSE…</div>';
+  container.innerHTML = '<div class="mini-loading">Lendo o plano de governo entregue ao TSE…</div>';
   try {
     const payload = await requestJson(`/api/v1/candidates/${encodeURIComponent(id)}/government-plan/status`);
-    if (container.planSummaryCandidateId !== String(id)) return;
+    if (container.planSummaryCandidateId !== String(id)) return false;
+    if (!payload.data?.available) { container.innerHTML = ''; return false; }
     container.innerHTML = renderGovernmentPlan(payload.data, id);
-    if (payload.data?.available) await loadGovernmentPlanSummary(id, container);
+    await loadGovernmentPlanSummary(id, container);
+    return true;
   } catch {
-    if (container.planSummaryCandidateId !== String(id)) return;
-    container.innerHTML = '<div class="not-published">Não foi possível consultar o arquivo oficial agora. Nenhum documento alternativo foi usado.</div>';
+    if (container.planSummaryCandidateId !== String(id)) return false;
+    container.innerHTML = '';
+    return false;
+  }
+}
+
+// Plano de governo quando existe; sem plano, o que a pessoa propôs em leis e projetos; sem nenhum dos dois, nada.
+async function loadProposals(candidate) {
+  const container = byId('proposalsData');
+  if (!container) return;
+  const id = String(candidate.id);
+  const planEligible = ['GOVERNADOR', 'PRESIDENTE'].includes(String(candidate.office || '').toUpperCase());
+  container.innerHTML = `${planEligible ? '<div id="governmentPlanData"></div>' : ''}${candidate.legislative ? '<div id="legislativeData"></div>' : ''}`;
+  const [plan, laws] = await Promise.all([
+    planEligible ? loadGovernmentPlan(id) : Promise.resolve(false),
+    candidate.legislative ? loadLegislative(id, { withHeading: planEligible }) : Promise.resolve(false),
+  ]);
+  if (state.activeCandidateId !== id) return;
+  if (!plan && !laws) {
+    byId('proposalsSection')?.remove();
+    document.querySelector('.official-question-section')?.remove();
   }
 }
 
@@ -1178,11 +1213,12 @@ function renderAnalysisReportForm(summary, candidateId) {
 }
 
 function renderPlanSummary(summary, candidateId = '') {
-  if (!summary?.themeSummaries?.length) {
-    return '<div class="not-published">O PDF foi localizado, mas não contém texto extraível suficiente para um resumo confiável. Consulte o documento original.</div>';
+  if (!summary?.themeSummaries?.some((theme) => theme.status === 'FOUND' && theme.proposals?.length)) {
+    return '<p class="proposals-lead">Não foi possível separar as propostas do plano automaticamente. Leia o documento completo no link abaixo.</p>';
   }
   let firstFoundOpened = false;
-  const themes = summary.themeSummaries.map((theme) => {
+  const missingThemes = summary.themeSummaries.filter((theme) => !(theme.status === 'FOUND' && theme.proposals?.length));
+  const themes = summary.themeSummaries.filter((theme) => theme.status === 'FOUND' && theme.proposals?.length).map((theme) => {
     const hasProposals = theme.status === 'FOUND' && theme.proposals?.length;
     const open = hasProposals && !firstFoundOpened;
     if (open) firstFoundOpened = true;
@@ -1211,7 +1247,7 @@ function renderPlanSummary(summary, candidateId = '') {
     ? ` · IA local ${escapeHtml(summary.aiAnalysis.model || '')} · ${Number(summary.aiAnalysis.evidenceExcerpts || 0)} evidências selecionadas`
     : '';
   const objective = localAiReady ? renderPlanObjective(summary.candidateObjective, summary.pdfUrl, summary.themeSummaries) : '';
-  return `<section class="plan-summary"><div class="plan-summary-heading"><div><span class="summary-badge">${analysisBadge}</span><h4>Entenda o plano antes de escolher</h4></div><span class="coverage-pill">${foundCount}/${totalThemes} temas com propostas</span></div><p class="plan-overview">${escapeHtml(summary.overview)}</p>${pending}${objective}<div class="plan-theme-list">${themes}</div><div class="summary-notice"><strong>Como ler esta classificação</strong><p>${escapeHtml(summary.notice)}</p><span>${Number(summary.document?.pages || 0)} páginas · texto extraível em ${Number(summary.document?.textCoveragePercent || 0)}% das páginas processadas${modelNote} · gerado em ${formatDate(summary.generatedAt)}</span><a class="inline-link" href="/ai-methodology.html">Ver modelo, prompt, validações e histórico da IA</a></div>${renderAnalysisReportForm(summary, candidateId)}</section>`;
+  return `<section class="plan-summary"><div class="plan-summary-heading"><div><h4>Plano de governo</h4></div><span class="coverage-pill">propostas em ${foundCount} de ${totalThemes} temas</span></div>${pending}${objective}<div class="plan-theme-list">${themes}</div>${missingThemes.length ? `<p class="method-note">Sem proposta encontrada no plano: ${escapeHtml(missingThemes.map((theme) => theme.label.toLowerCase()).join(', '))}. Pode estar no PDF com outras palavras.</p>` : ''}<p class="method-note">Trechos copiados do PDF, com a página. ${Number(summary.document?.pages || 0)} páginas lidas${modelNote}. <a href="/ai-methodology.html">Como a leitura é feita</a></p>${renderAnalysisReportForm(summary, candidateId)}</section>`;
 }
 
 function renderPlanTheme(theme, pdfUrl, open = false) {
@@ -1225,7 +1261,7 @@ function renderPlanTheme(theme, pdfUrl, open = false) {
   const content = found
     ? `${digest}${digest ? `<div class="official-excerpts-label">${evidenceCount || 'Até 3'} ${evidenceCount === 1 ? 'trecho oficial usado' : 'trechos oficiais usados'} na explicação</div>` : ''}${proposals.map((proposal, index) => renderPlanProposal(proposal, pdfUrl, index)).join('')}${proposals.length > 3 ? `<button class="secondary-button proposal-more-button" type="button" data-show-more-proposals>Ver mais 3 propostas</button>` : ''}`
     : '<div class="theme-not-found">Nenhum trecho com linguagem de proposta foi identificado automaticamente neste tema. Isso não comprova que o assunto esteja ausente do documento.</div>';
-  return `<details class="plan-theme ${found ? 'is-found' : 'is-missing'}" data-plan-theme="${escapeHtml(theme.id)}" ${open ? 'open' : ''}><summary><span class="theme-status" aria-hidden="true">${found ? 'Encontrado' : 'Não identificado'}</span><span class="theme-title"><strong>${escapeHtml(theme.label)}</strong><small>${found ? `${proposals.length} ${proposals.length === 1 ? 'proposta' : 'propostas'} · ${escapeHtml(pageLabel)}` : 'sem proposta classificada'}</small></span><span class="theme-expand" aria-hidden="true">+</span></summary><div class="theme-content">${content}</div></details>`;
+  return `<details class="plan-theme ${found ? 'is-found' : 'is-missing'}" data-plan-theme="${escapeHtml(theme.id)}" ${open ? 'open' : ''}><summary><span class="theme-title"><strong>${escapeHtml(theme.label)}</strong><small>${found ? `${proposals.length} ${proposals.length === 1 ? 'proposta' : 'propostas'} · ${escapeHtml(pageLabel)}` : 'sem proposta classificada'}</small></span><span class="theme-expand" aria-hidden="true">+</span></summary><div class="theme-content">${content}</div></details>`;
 }
 
 function renderThemeDigest(digest, pdfUrl) {
@@ -1246,7 +1282,7 @@ function renderPlanProposal(proposal, pdfUrl, index) {
   const localAi = proposal.extraction === 'LOCAL_LLM_GROUNDED';
   const hidden = index >= 3 ? ' hidden data-collapsed-proposal' : '';
   if (!localAi) {
-    return `<article class="theme-proposal"${hidden}><p>${escapeHtml(proposal.text)}</p><div class="theme-location"><span><strong>Seção:</strong> ${escapeHtml(proposal.section || 'não identificada no texto extraído')}</span><a href="${escapeHtml(pdfUrl)}#page=${Number(proposal.page) || 1}" target="_blank" rel="noopener noreferrer">Conferir na página ${Number(proposal.page) || 1} ↗</a></div></article>`;
+    return `<article class="theme-proposal"${hidden}><p>${escapeHtml(proposal.text)}</p><div class="theme-location"><span>${proposal.section ? escapeHtml(proposal.section) : ''}</span><a href="${escapeHtml(pdfUrl)}#page=${Number(proposal.page) || 1}" target="_blank" rel="noopener noreferrer">Conferir na página ${Number(proposal.page) || 1} ↗</a></div></article>`;
   }
   const evidences = Array.isArray(proposal.evidences) ? proposal.evidences : [];
   const scenario = proposal.fourYearScenario || {};
@@ -1280,7 +1316,7 @@ function renderGovernmentPlan(plan, candidateId, summary = null) {
   const summaryContent = summary
     ? renderPlanSummary({ ...summary, pdfUrl: summary.pdfUrl || plan.url }, candidateId)
     : '<div class="mini-loading">Lendo as páginas e classificando propostas nos 9 temas…</div>';
-  return `<div class="plan-experience"><div data-plan-summary-host>${summaryContent}</div><article class="plan-card"><span class="source-state ok">Documento oficial localizado</span><h4>Plano de governo entregue ao TSE</h4><p>Associado pelo identificador único da candidatura. O resumo acima é automático; o PDF permanece como fonte integral.</p><a class="secondary-button document-link" href="${escapeHtml(plan.url)}" target="_blank" rel="noopener noreferrer">Abrir PDF completo</a><a class="inline-link" href="${escapeHtml(plan.source.url)}" target="_blank" rel="noopener noreferrer">Ver conjunto de dados do TSE ↗</a></article></div>`;
+  return `<div class="plan-experience"><div data-plan-summary-host>${summaryContent}</div><p class="plan-source-line"><a class="secondary-button document-link" href="${escapeHtml(plan.url)}" target="_blank" rel="noopener noreferrer">Ler o plano completo (PDF do TSE)</a></p></div>`;
 }
 
 function fact(label, value) {
