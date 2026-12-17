@@ -24,6 +24,11 @@ const { searchable, isVoterFacingOffice, attachRunningMates, statusGroup, resolv
 const { IDEOLOGY_SOURCE, IDEOLOGY_FILTERS, getPartyIdeology, partyMarkSvg } = require('./parties');
 const { safeErrorMessage } = require('./safe-log');
 const { buildOfficialEvidence } = require('./document-qa');
+const { loadEditorial } = require('./editorial');
+const { buildMandateCard } = require('./mandate');
+
+// Dados editoriais inválidos não sobem: o processo falha no início em vez de publicar algo sem fonte.
+const editorial = loadEditorial(config.editorialDir);
 const {
   LOCAL_LLM_ANALYSIS_VERSION,
   LOCAL_LLM_PROMPT_VERSION,
@@ -699,6 +704,28 @@ app.get('/api/v1/candidates/:id/legislative', heavyRateLimit, async (request, re
     const pendingExplanation = data?.laws?.some((law) => ['QUEUED', 'PROCESSING'].includes(law.plainLanguage?.status));
     response.setHeader('Cache-Control', pendingExplanation ? 'no-store' : 'public, max-age=900, stale-while-revalidate=3600');
     return response.json({ data, match: candidate.legislative });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get('/api/v1/candidates/:id/mandate', heavyRateLimit, async (request, response, next) => {
+  try {
+    const snapshot = snapshotOrUnavailable(response);
+    if (!snapshot) return;
+    const candidate = snapshot.candidates.find((item) => item.id === request.params.id);
+    if (!candidate) return response.status(404).json({ error: 'CANDIDATE_NOT_FOUND' });
+    let legislative = null;
+    let legislativeState = candidate.legislative ? 'AVAILABLE' : 'NO_VERIFIED_MANDATE';
+    if (candidate.legislative) {
+      try {
+        legislative = await legislativeService.get(candidate);
+      } catch {
+        legislativeState = 'UNAVAILABLE';
+      }
+    }
+    response.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
+    return response.json({ data: buildMandateCard(candidate, { editorial, legislative, legislativeState }) });
   } catch (error) {
     return next(error);
   }

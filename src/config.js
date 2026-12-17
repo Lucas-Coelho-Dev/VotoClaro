@@ -45,6 +45,7 @@ const rootDir = path.resolve(__dirname, '..');
 module.exports = Object.freeze({
   rootDir,
   publicDir: path.join(rootDir, 'public'),
+  editorialDir: process.env.EDITORIAL_DIR ? path.resolve(process.env.EDITORIAL_DIR) : path.join(rootDir, 'editorial'),
   dataDir: process.env.DATA_DIR
     ? path.resolve(process.env.DATA_DIR)
     : path.join(rootDir, 'data'),

@@ -84,3 +84,19 @@ test('perfil legislativo enviado ao navegador não contém CPF nem contato', () 
   const senator = publicSenatorProfile({ DetalheParlamentar: { Parlamentar: { IdentificacaoParlamentar: { CodigoParlamentar: '9', NomeParlamentar: 'Z', EmailParlamentar: 'z@senado' } } } });
   assert.doesNotMatch(JSON.stringify(senator), /z@senado/);
 });
+
+test('critério fixo de votos relevantes: PEC, MP, PLP e PL', () => {
+  const { matterLabel, senateVotes } = require('../src/legislative');
+  assert.equal(matterLabel('PEC 45/2019'), 'PEC 45/2019');
+  assert.equal(matterLabel('MP 1.234/2027'), null);
+  assert.equal(matterLabel('MPV 1234/2027'), 'MPV 1234/2027');
+  assert.equal(matterLabel('PL nº 12/2027'), 'PL 12/2027');
+  assert.equal(matterLabel('REQ 10/2027'), null);
+  const votes = senateVotes({ VotacaoParlamentar: { Parlamentar: { Votacoes: { Votacao: [
+    { CodigoSessaoVotacao: '1', SessaoPlenaria: { DataSessao: '2027-03-01' }, Materia: { Sigla: 'PEC', Numero: '3', Ano: '2027' }, SiglaDescricaoVoto: 'Sim', DescricaoResultado: 'Aprovada' },
+    { CodigoSessaoVotacao: '2', SessaoPlenaria: { DataSessao: '2027-03-02' }, Materia: { Sigla: 'REQ', Numero: '9', Ano: '2027' }, SiglaDescricaoVoto: 'Não' },
+  ] } } } }, '5012');
+  assert.equal(votes.length, 1);
+  assert.equal(votes[0].matter, 'PEC 3/2027');
+  assert.equal(votes[0].approved, true);
+});

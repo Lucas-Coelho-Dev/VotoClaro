@@ -1,0 +1,7 @@
+{ "propositions": { "PEC 1/2027": {
+  "whatChanges": { "text": "Texto fictício de teste sobre o que muda.", "source": "Ementa oficial", "url": "https://www.camara.leg.br/exemplo" },
+  "affected": ["Grupo fictício A"],
+  "impact": [ { "text": "R$ 1 bi por ano (fictício)", "source": "Nota técnica de teste", "url": "https://www2.camara.leg.br/exemplo", "horizon": "LONGO", "date": "2027-01-10" } ],
+  "argumentFor": { "text": "Argumento fictício a favor.", "source": "Parecer do relator", "url": "https://www.camara.leg.br/exemplo-parecer" },
+  "argumentAgainst": { "text": "Argumento fictício contra.", "source": "Voto em separado", "url": "https://www.camara.leg.br/exemplo-vts" },
+  "reviewedAt": "2027-03-01" } } }

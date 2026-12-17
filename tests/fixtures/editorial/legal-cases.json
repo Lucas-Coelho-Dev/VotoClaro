@@ -1,0 +1,4 @@
+{ "cases": [
+  { "id": "c1", "person": { "scheme": "CAMARA_ID", "value": "999001" }, "court": "STF", "caseNumber": "AP 0000", "caseType": "Ação penal (fictícia, teste)", "isPublic": true,
+    "stages": [ { "stage": "DEFENDANT", "date": "2027-05-10", "documentUrl": "https://portal.stf.jus.br/exemplo" }, { "stage": "CHARGED", "date": "2027-02-01", "documentUrl": "https://portal.stf.jus.br/exemplo" } ] }
+] }

@@ -1,0 +1,12 @@
+{
+  "note": "Agências aceitas como fonte de veredito. Só entram checagens publicadas nestes domínios. O rótulo original da agência é sempre exibido; 'labels' mapeia cada rótulo para a escala comum do VotoClaro e é público na metodologia.",
+  "agencies": [
+    { "id": "lupa", "name": "Agência Lupa", "domains": ["lupa.uol.com.br", "lupa.news"], "labels": { "Verdadeiro": "CONFIRMED", "Verdadeiro, mas": "IMPRECISE", "Exagerado": "IMPRECISE", "Contraditório": "IMPRECISE", "Subestimado": "IMPRECISE", "Insustentável": "NO_EVIDENCE", "Falso": "FALSE", "Ainda é cedo para dizer": "NO_EVIDENCE" } },
+    { "id": "aos-fatos", "name": "Aos Fatos", "domains": ["aosfatos.org"], "labels": { "Verdadeiro": "CONFIRMED", "Impreciso": "IMPRECISE", "Exagerado": "IMPRECISE", "Distorcido": "IMPRECISE", "Contraditório": "IMPRECISE", "Insustentável": "NO_EVIDENCE", "Falso": "FALSE" } },
+    { "id": "estadao-verifica", "name": "Estadão Verifica", "domains": ["estadao.com.br"], "labels": { "Verdadeiro": "CONFIRMED", "Enganoso": "IMPRECISE", "Fora de contexto": "IMPRECISE", "Falso": "FALSE" } },
+    { "id": "afp-checamos", "name": "AFP Checamos", "domains": ["checamos.afp.com"], "labels": { "Verdadeiro": "CONFIRMED", "Enganoso": "IMPRECISE", "Falta contexto": "IMPRECISE", "Falso": "FALSE" } },
+    { "id": "uol-confere", "name": "UOL Confere", "domains": ["noticias.uol.com.br"], "labels": { "Verdadeiro": "CONFIRMED", "Distorcido": "IMPRECISE", "Sem contexto": "IMPRECISE", "Falso": "FALSE" } },
+    { "id": "comprova", "name": "Projeto Comprova", "domains": ["projetocomprova.com.br"], "labels": { "Comprovado": "CONFIRMED", "Enganoso": "IMPRECISE", "Contexto errado": "IMPRECISE", "Sátira": "IMPRECISE", "Falso": "FALSE" } },
+    { "id": "g1-fato-ou-fake", "name": "g1 Fato ou Fake", "domains": ["g1.globo.com"], "labels": { "Fato": "CONFIRMED", "Não é bem assim": "IMPRECISE", "Fake": "FALSE" } }
+  ]
+}

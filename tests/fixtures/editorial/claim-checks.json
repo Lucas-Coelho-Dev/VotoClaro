@@ -1,0 +1,4 @@
+{ "checks": [
+  { "id": "t1", "person": { "scheme": "CAMARA_ID", "value": "999001" }, "claim": "Frase fictícia usada só em teste automatizado.", "claimant": "SELF", "saidAt": "2027-03-01", "agency": "aos-fatos", "originalLabel": "Falso", "url": "https://www.aosfatos.org/exemplo-teste", "checkedAt": "2027-03-05" },
+  { "id": "t2", "person": { "scheme": "CAMARA_ID", "value": "999001" }, "claim": "Outra frase fictícia de teste.", "claimant": "SELF", "agency": "lupa", "originalLabel": "Verdadeiro", "url": "https://lupa.news/exemplo-teste", "checkedAt": "2027-04-01", "reply": { "text": "Resposta fictícia de teste.", "date": "2027-04-03", "channel": "Assessoria (e-mail verificado)" } }
+] }

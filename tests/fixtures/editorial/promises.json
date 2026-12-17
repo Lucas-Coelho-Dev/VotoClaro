@@ -1,0 +1,3 @@
+{ "promises": [
+  { "id": "p1", "person": { "scheme": "TSE_SQ", "value": "123" }, "text": "Promessa fictícia de teste.", "planUrl": "https://divulgacandcontas.tse.jus.br/exemplo", "planPage": 4, "withinOfficePowers": "PARTIAL", "state": "IN_PROGRESS", "evidenceUrl": "https://www.camara.leg.br/exemplo", "updatedAt": "2027-06-01" }
+] }
