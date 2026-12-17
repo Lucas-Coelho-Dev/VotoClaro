@@ -695,6 +695,7 @@ class LegislativeService {
         period: { from: `${year}-01-01`, to: today },
         officialEventParticipations: eventRows.length,
         eventParticipationsPartial: eventRows.length === 100,
+        votesAvailable: votesIndex.status === 'fulfilled',
         nominalVotesInspected: voteSessions.length,
         nominalVotesFound: voteDetails.filter(Boolean).length,
         recentVotes: voteDetails.filter(Boolean).slice(0, 5),

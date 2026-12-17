@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="VotoClaro — candidaturas das Eleições 2026 com dados oficiais, fonte, data e histórico de atualização.">
-  <meta name="theme-color" content="#102a43">
+  <meta name="theme-color" content="#eef0f6">
   <meta name="application-name" content="VotoClaro">
   <meta name="author" content="Lucas Coelho">
   <title>VotoClaro — Eleições 2026 com fonte</title>
   <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml">
   <link rel="author" href="https://github.com/Lucas-Coelho-Dev">
-  <link rel="stylesheet" href="/official.css?v=2.19.0">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/official.css?v=3.0.1">
   <script src="/geolocation.js?v=2.1.0" defer></script>
-  <script src="/official.js?v=2.18.0" defer></script>
+  <script src="/official.js?v=3.0.1" defer></script>
 </head>
 <body class="portal-page">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -39,16 +40,21 @@
   <main id="conteudo">
     <section class="hero">
       <div class="hero-inner">
-        <div>
-          <p class="eyebrow">Transparência eleitoral rastreável</p>
+        <div class="hero-text">
           <h1>Antes de escolher, confira a fonte.</h1>
-          <p class="hero-copy">Seu voto decide o que vem depois. Conheça as candidaturas, compare propostas e monte sua colinha com informação de fonte — sem achismo.</p>
+          <p class="hero-copy">Busque qualquer candidatura e veja o que é oficial: registro no TSE, votos no Congresso, processos e checagens, sempre com o link de onde veio.</p>
         </div>
-        <div class="hero-proof" aria-label="Compromissos de dados">
-          <div><strong id="candidateTotalHero">—</strong><span>candidaturas oficiais</span></div>
-          <div><strong>100%</strong><span>com origem identificada</span></div>
-          <div><strong>0</strong><span>dados simulados</span></div>
-        </div>
+        <form id="ballotSearch" class="ballot-visor" role="search" aria-labelledby="ballotSearchLabel">
+          <label id="ballotSearchLabel" for="ballotNumberInput">Sabe o número? Digite como na urna.</label>
+          <div class="visor-row">
+            <div class="visor-field">
+              <div class="visor-cells" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+              <input id="ballotNumberInput" class="visor-input" name="number" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" aria-describedby="ballotSearchHint">
+            </div>
+            <button class="visor-confirm" type="submit">Confirma</button>
+          </div>
+          <p id="ballotSearchHint" class="visor-hint"><span id="candidateTotalHero">—</span> candidaturas na base oficial do TSE.</p>
+        </form>
       </div>
     </section>
 
@@ -59,8 +65,7 @@
         <section id="colinhaProgress" class="colinha-progress" aria-labelledby="colinhaProgressTitle">
           <div class="colinha-progress-icon" aria-hidden="true">✓</div>
           <div class="colinha-progress-copy">
-            <p class="eyebrow">Suas 6 escolhas da urna</p>
-            <strong id="colinhaProgressTitle">Sua colinha: 0 de 6 escolhas</strong>
+                        <strong id="colinhaProgressTitle">Sua colinha: 0 de 6 escolhas</strong>
             <p id="colinhaProgressText">Faltam 6 escolhas para concluir seu cartão.</p>
             <div class="progress-track" role="progressbar" aria-label="Progresso da colinha" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><span id="colinhaProgressBar"></span></div>
           </div>
@@ -71,8 +76,7 @@
         <div class="primary-column">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">Base oficial de 2026</p>
-              <h2 id="exploreTitle">Consulte candidaturas</h2>
+                            <h2 id="exploreTitle">Consulte candidaturas</h2>
             </div>
             <p id="snapshotTime" class="snapshot-time">Aguardando primeira sincronização</p>
           </div>
@@ -84,20 +88,6 @@
             </div>
             <button id="useLocation" class="secondary-button location-button" type="button">Usar minha localização</button>
           </div>
-
-          <section id="popularSection" class="popular-section" aria-labelledby="popularTitle">
-            <div class="popular-heading">
-              <div>
-                <p class="eyebrow">Interesse público no portal</p>
-                <h3 id="popularTitle">Mais consultados</h3>
-              </div>
-              <span>Atualizado a cada ficha aberta</span>
-            </div>
-            <p class="popular-disclaimer">A ordem considera somente aberturas agregadas das fichas. Consulta não significa apoio, intenção de voto ou recomendação. Esta faixa desaparece quando você inicia uma busca.</p>
-            <div id="popularGrid" class="popular-grid" aria-live="polite" aria-busy="true">
-              <div class="popular-empty">Carregando consultas registradas…</div>
-            </div>
-          </section>
 
           <form id="filterForm" class="filters" role="search">
             <label class="search-field">
@@ -138,7 +128,7 @@
         <aside class="side-column" aria-labelledby="colinhaTitle">
           <div class="sticky-card colinha-card">
             <div class="card-heading">
-              <div><p class="eyebrow">Privada por padrão</p><h2 id="colinhaTitle">Minha colinha</h2></div>
+              <div><h2 id="colinhaTitle">Minha colinha</h2></div>
               <span class="local-pill">Só neste aparelho</span>
             </div>
             <p class="muted">As seis escolhas ficam no seu navegador. Vice e suplentes aparecem dentro da chapa do titular e não ocupam outro espaço.</p>
@@ -157,7 +147,7 @@
     <section id="view-compare" class="view" aria-labelledby="compareTitle">
       <div class="wide-section">
         <div class="section-heading">
-          <div><p class="eyebrow">Comparação neutra</p><h2 id="compareTitle">Compare fatos publicados</h2></div>
+          <div><h2 id="compareTitle">Compare fatos publicados</h2></div>
           <button id="clearComparison" class="text-button" type="button">Limpar comparação</button>
         </div>
         <p class="section-intro">Além do registro eleitoral, a comparação mostra planos de governo publicados pelo TSE e até três leis ou projetos com autoria confirmada nas fontes legislativas, sem atribuição por semelhança de nome.</p>
@@ -173,7 +163,7 @@
 
     <section id="view-changes" class="view" aria-labelledby="changesTitle">
       <div class="wide-section narrow">
-        <div class="section-heading"><div><p class="eyebrow">Histórico do dado</p><h2 id="changesTitle">Mudanças detectadas</h2></div></div>
+        <div class="section-heading"><div><h2 id="changesTitle">Mudanças detectadas</h2></div></div>
         <p class="section-intro">Alterações entre a publicação oficial anterior e a atual. Uma mudança detectada não é interpretação editorial.</p>
         <div id="changesList" class="timeline-list"></div>
       </div>
@@ -181,7 +171,7 @@
 
     <section id="view-sources" class="view" aria-labelledby="sourcesTitle">
       <div class="wide-section">
-        <div class="section-heading"><div><p class="eyebrow">Auditoria aberta</p><h2 id="sourcesTitle">Fontes e atualizações</h2></div></div>
+        <div class="section-heading"><div><h2 id="sourcesTitle">Fontes e atualizações</h2></div></div>
         <div class="method-card">
           <strong>Regra de publicação do VotoClaro</strong>
           <p>O dado oficial é reproduzido com origem e horário. Se não estiver disponível, mostramos “não publicado”. Fontes secundárias jamais substituem o registro oficial.</p>

@@ -5,6 +5,8 @@ const STATUS_LABELS = {
   CANCELLED: 'Cancelada/cassada',
   WITHDRAWN: 'Renúncia',
   DECEASED: 'Falecimento',
+  SUB_JUDICE: 'Indeferida, com recurso',
+  NOT_ADMITTED: 'Pedido não conhecido',
 };
 
 const COLINHA_ROLES = [
@@ -46,7 +48,16 @@ function escapeHtml(value) {
   }[character]));
 }
 function formatNumber(value) { return new Intl.NumberFormat('pt-BR').format(value || 0); }
-function formatCurrency(value) { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0); }
+function formatCurrency(value) {
+  // Ausência nunca vira R$ 0,00: zero só aparece quando a fonte publica zero.
+  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return 'Não informado pela fonte';
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value));
+}
+function formatFlag(value, yes = 'Sim', no = 'Não') {
+  if (value === true) return yes;
+  if (value === false) return no;
+  return 'Não informado pela fonte';
+}
 function formatDate(value, includeTime = true) {
   if (!value) return 'Não informado pela fonte';
   const date = new Date(value);
@@ -65,6 +76,11 @@ function versionedCandidatePhotoUrl(value) {
   const url = String(value || '');
   if (!/^\/api\/v1\/candidates\/\d+\/photo(?:\?|$)/.test(url)) return url;
   return `${url}${url.includes('?') ? '&' : '?'}v=${PHOTO_CACHE_VERSION}`;
+}
+function ballotNumberCells(number) {
+  if (number === null || number === undefined) return '<p class="detail-number-missing">Número ainda não publicado pelo TSE</p>';
+  const digits = String(number).split('');
+  return `<div class="detail-number" role="img" aria-label="Número na urna: ${escapeHtml(String(number))}">${digits.map((digit) => `<span>${escapeHtml(digit)}</span>`).join('')}</div>`;
 }
 function statusClass(group) { return `status-${String(group || 'PENDING').toLowerCase()}`; }
 function statusLabel(group, raw) { return STATUS_LABELS[group] || raw || 'Em análise'; }
@@ -134,6 +150,24 @@ function bindEvents() {
     state.page = 1;
     loadCandidates();
   });
+  const ballotInput = byId('ballotNumberInput');
+  const visorCells = [...document.querySelectorAll('.visor-cells span')];
+  const paintVisor = () => {
+    ballotInput.value = ballotInput.value.replace(/\D/g, '').slice(0, 5);
+    visorCells.forEach((cell, index) => {
+      cell.textContent = ballotInput.value[index] || '';
+      cell.classList.toggle('is-next', index === Math.min(ballotInput.value.length, visorCells.length - 1));
+    });
+  };
+  ballotInput?.addEventListener('input', paintVisor);
+  byId('ballotSearch')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const number = ballotInput.value.replace(/\D/g, '');
+    if (!number) { ballotInput.focus(); return; }
+    elements.searchInput.value = number;
+    elements.filterForm.requestSubmit();
+    elements.filterForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   elements.useLocation.addEventListener('click', useCurrentLocation);
   byId('clearFilters').addEventListener('click', clearFilters);
   byId('mobileColinhaShortcut').addEventListener('click', openColinha);
@@ -151,7 +185,7 @@ function bindEvents() {
   document.querySelector('[data-close-dialog]').addEventListener('click', closeCandidate);
   window.addEventListener('popstate', synchronizeCandidateRoute);
   elements.candidateGrid.addEventListener('click', handleCandidateAction);
-  elements.popularGrid.addEventListener('click', handleCandidateAction);
+  elements.popularGrid?.addEventListener('click', handleCandidateAction);
   elements.candidateDetail.addEventListener('click', handleCandidateAction);
   elements.candidateDetail.addEventListener('submit', handleAnalysisReportSubmit);
   elements.comparisonContent.addEventListener('click', handleCandidateAction);
@@ -341,6 +375,8 @@ async function loadCandidates() {
 }
 
 async function loadPopularCandidates() {
+  // Ranking de popularidade saiu da página inicial (auditoria, decisão D7).
+  if (!elements.popularSection) return;
   if (state.hasSearched) {
     renderPopularCandidates();
     return;
@@ -445,6 +481,7 @@ function popularCandidateCard(candidate, index) {
 }
 
 function renderPopularCandidates() {
+  if (!elements.popularSection) return;
   elements.popularSection.hidden = state.hasSearched;
   if (state.hasSearched) return;
   if (!state.popularCandidates.length) {
@@ -535,8 +572,9 @@ async function openCandidate(id, options = {}) {
     loadAssetHistory(id);
     loadCandidateHistory(id);
     loadIntegrity(id);
+    loadMandate(id);
     if (payload.data.legislative) loadLegislative(id);
-    registerCandidateView(id);
+    if (elements.popularSection) registerCandidateView(id);
   } catch {
     elements.candidateDetail.innerHTML = '<div class="detail-body"><div class="not-published">Não foi possível carregar este registro oficial agora.</div></div>';
   }
@@ -618,20 +656,23 @@ function renderCandidateDetail(candidate, snapshot) {
   const ticket = ticketEligible
     ? `<section class="detail-section"><h3>Chapa registrada</h3><p class="method-note">Vice e suplentes são vinculados somente quando coincidem eleição, unidade eleitoral, número e cargo relacionado no arquivo do TSE.</p>${runningMates.length
       ? `<div class="ticket-members">${runningMates.map((member) => `<article class="ticket-member">${avatarHtml(member)}<div><small>${escapeHtml(member.office)}</small><strong>${escapeHtml(member.ballotName)}</strong><span>${escapeHtml(member.name)}</span><div class="ticket-party">${partyMarkHtml(member, true)}<span>${escapeHtml([member.party, member.partyName].filter(Boolean).join(' — '))}</span></div><span class="status-pill ${statusClass(member.statusGroup)}">${escapeHtml(statusLabel(member.statusGroup, member.status))}</span></div></article>`).join('')}</div>`
-      : '<div class="not-published">Ainda não encontramos integrante relacionado por essa chave exata no arquivo oficial importado.</div>'}</section>`
+      : candidate.ticketStatus === 'AMBIGUOUS'
+        ? '<div class="not-published"><strong>Composição da chapa em atualização no TSE.</strong><br>O arquivo oficial traz mais de um integrante ativo para a mesma vaga. Para não mostrar a chapa errada, nenhum nome é exibido até a fonte resolver.</div>'
+        : '<div class="not-published">Ainda não encontramos integrante relacionado por essa chave exata no arquivo oficial importado.</div>'}</section>`
     : '';
   elements.candidateDetail.innerHTML = `
     <div class="detail-hero">
-      <div class="detail-hero-main">${avatarHtml(candidate)}<div><span class="status-pill ${statusClass(candidate.statusGroup)}">${escapeHtml(statusLabel(candidate.statusGroup, candidate.status))}</span><h2>${escapeHtml(candidate.ballotName)}</h2><p>${escapeHtml(candidate.name)} · ${escapeHtml(candidate.party)} · ${candidate.ballotNumber ?? 'número não publicado'}</p></div>${partyMarkHtml(candidate)}</div>
+      <div class="detail-hero-main">${avatarHtml(candidate)}<div><span class="status-pill ${statusClass(candidate.statusGroup)}">${escapeHtml(statusLabel(candidate.statusGroup, candidate.status))}</span><h2>${escapeHtml(candidate.ballotName)}</h2><p>${escapeHtml(candidate.name)}, ${escapeHtml(candidate.office || '')} (${escapeHtml(candidate.uf || 'BR')}), ${escapeHtml(candidate.party)}</p>${ballotNumberCells(candidate.ballotNumber)}</div>${partyMarkHtml(candidate)}</div>
     </div>
     <div class="detail-body">
       <div class="provenance-banner"><span>✓ Dados reproduzidos da publicação oficial do TSE</span><span>Importado em ${formatDate(snapshot.importedAt)}</span></div>
       <div class="detail-actions"><button class="primary-button" type="button" data-colinha-candidate="${escapeHtml(candidate.id)}">Adicionar à colinha</button><button class="secondary-button" type="button" data-compare-candidate="${escapeHtml(candidate.id)}">Comparar</button></div>
+      <section class="mandate-card" aria-labelledby="mandateTitle"><div class="mandate-card-head"><h3 id="mandateTitle">Mandato</h3><p>O que essa pessoa fez no cargo. Toque numa linha para ver o detalhe e a fonte.</p></div><div id="mandateRows" aria-live="polite"><div class="mini-loading">Buscando votações, processos e checagens nas fontes oficiais…</div></div></section>
       <section class="detail-section"><h3>Informações principais</h3><div class="fact-grid">
         ${fact('Cargo', candidate.office)}${fact('Situação do registro', registrationStatus)}
         ${fact('Partido', [candidate.party, candidate.partyName].filter(Boolean).join(' — '))}${fact('UF / unidade eleitoral', [candidate.uf, candidate.electionUnitName].filter(Boolean).join(' — '))}
-        ${optionalFact('Aliança eleitoral', electoralAlliance)}${fact('Inserida na urna', candidate.insertedInBallot ? 'Sim' : 'Ainda não')}
-        ${fact('Reeleição declarada', candidate.reelection ? 'Sim' : 'Não')}${optionalFact('Idade na posse', candidate.ageAtTakingOffice ? `${candidate.ageAtTakingOffice} anos` : '')}
+        ${optionalFact('Aliança eleitoral', electoralAlliance)}${fact('Inserida na urna', formatFlag(candidate.insertedInBallot, 'Sim', 'Ainda não'))}
+        ${fact('Reeleição declarada', formatFlag(candidate.reelection))}${optionalFact('Idade na posse', candidate.ageAtTakingOffice ? `${candidate.ageAtTakingOffice} anos` : '')}
         ${optionalFact('Ocupação', candidate.occupation)}${optionalFact('Escolaridade', candidate.education)}${fact('Faixa ideológica do partido', partyIdeologyLabel(candidate, true))}
       </div><p class="method-note ideology-method-note">A faixa ideológica se refere ao partido na pesquisa acadêmica, não à posição individual da pessoa candidata. <a href="/methodology.html#ideologia-partidaria">Ver fonte, limites e ressalvas</a>.</p></section>
       ${ticket}
@@ -646,6 +687,88 @@ function renderCandidateDetail(candidate, snapshot) {
       <section class="detail-section"><h3>Proveniência</h3><div class="source-list">${sources}</div><p class="muted">Checksum da importação: ${escapeHtml(snapshot.checksum)}</p></section>
     </div>`;
   bindImageFallbacks(elements.candidateDetail);
+}
+
+const MANDATE_ROW_LABELS = {
+  office: 'Cargo',
+  promises: 'Promessas',
+  votes: 'Votos que importam',
+  cases: 'Processos',
+  checks: 'Checagens',
+  updated: 'Atualização',
+};
+
+function externalLink(url, label) {
+  if (!/^https:\/\//.test(String(url || ''))) return '';
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+}
+
+function replyHtml(reply) {
+  if (!reply) return '';
+  return `<blockquote class="mandate-reply"><strong>Resposta da pessoa citada</strong><p>${escapeHtml(reply.text)}</p><small>${formatDate(reply.date, false)}, via ${escapeHtml(reply.channel)}</small></blockquote>`;
+}
+
+function sourcedLine(label, item) {
+  if (!item) return '';
+  return `<div class="vote-line"><span>${escapeHtml(label)}</span><p>${escapeHtml(item.text)}</p><small>${externalLink(item.url, item.source)}</small></div>`;
+}
+
+function voteChip(vote) {
+  const value = String(vote || '').trim();
+  if (!value) return '<span class="vote-chip">voto não registrado</span>';
+  return `<span class="vote-chip vote-${escapeHtml(value.toLowerCase().normalize('NFD').replace(/[^a-z]/g, ''))}">votou ${escapeHtml(value)}</span>`;
+}
+
+function mandateRowBody(key, row) {
+  if (key === 'office') {
+    return `${row.coverage ? `<p>${escapeHtml(row.coverage)}</p>` : ''}${row.note ? `<p>${escapeHtml(row.note)}</p>` : ''}${row.linkMethod ? `<p class="mandate-fine">Como o vínculo foi feito: ${escapeHtml(row.linkMethod)}</p>` : ''}${row.officialUrl ? `<p>${externalLink(row.officialUrl, 'Página oficial do mandato')}</p>` : ''}`;
+  }
+  if (key === 'promises') {
+    if (!row.items.length) return `<p>${escapeHtml(row.coverage || '')}</p>`;
+    return `<ul class="mandate-list">${row.items.map((item) => `<li><strong>${escapeHtml(item.text)}</strong><span class="state-chip state-${escapeHtml(item.state.toLowerCase())}">${escapeHtml(item.stateLabel)}</span><small>Plano registrado no TSE, ${externalLink(item.planUrl, `página ${item.planPage}`)}${item.evidenceUrl ? `, ${externalLink(item.evidenceUrl, 'evidência oficial')}` : ''}${item.withinOfficePowers === 'NO' ? '. Fora do que o cargo pode fazer sozinho' : item.withinOfficePowers === 'PARTIAL' ? '. Depende também de outros poderes' : ''}</small></li>`).join('')}</ul>`;
+  }
+  if (key === 'votes') {
+    if (!row.items.length) return '<p>Quando houver votação nominal de PEC, MP, PLP ou PL, ela aparece aqui com o voto registrado.</p>';
+    return `<p class="mandate-fine">${escapeHtml(row.criteria)}</p><ul class="vote-list">${row.items.map((item) => `<li><details class="vote-item"><summary><span class="vote-matter">${escapeHtml(item.matter)}</span>${voteChip(item.vote)}<span class="vote-result">${item.approved === true ? 'aprovada' : item.approved === false ? 'rejeitada' : ''}${item.date ? ` em ${formatDate(item.date, false)}` : ''}</span></summary><div class="vote-detail">${item.details
+      ? `${sourcedLine('O que muda', item.details.whatChanges)}${item.details.affected.length ? `<div class="vote-line"><span>Quem é afetado</span><p>${item.details.affected.map(escapeHtml).join(', ')}</p></div>` : ''}${item.details.impact.length ? item.details.impact.map((impact) => sourcedLine(`Impacto estimado (${impact.horizon.toLowerCase()} prazo)`, impact)).join('') : '<div class="vote-line"><span>Impacto estimado</span><p>Impacto não estimado por fonte técnica.</p></div>'}<div class="vote-sides">${sourcedLine('A favor', item.details.argumentFor)}${sourcedLine('Contra', item.details.argumentAgainst)}</div>`
+      : `<p>${escapeHtml(item.description)}</p><p class="mandate-fine">O que muda, impacto e argumentos dos dois lados ainda não foram revisados com fonte técnica para esta proposta.</p>`}<p>${externalLink(item.officialUrl, 'Ver a votação na fonte oficial')}</p></div></details></li>`).join('')}</ul>`;
+  }
+  if (key === 'cases') {
+    if (!row.items.length) return '<p>Só entram processos públicos com ato oficial (denúncia recebida, decisão, acórdão). Reportagem sozinha não basta.</p>';
+    return `<p class="mandate-notice">${escapeHtml(row.notice)}</p><ul class="mandate-list">${row.items.map((item) => `<li><strong>${escapeHtml(item.caseType)}, ${escapeHtml(item.court)} (${escapeHtml(item.caseNumber)})</strong><span class="state-chip">${escapeHtml(item.currentStageLabel)}</span><ol class="stage-list">${item.stages.map((stage) => `<li>${formatDate(stage.date, false)}: ${escapeHtml(stage.label)}. ${externalLink(stage.documentUrl, 'documento')}</li>`).join('')}</ol>${replyHtml(item.reply)}</li>`).join('')}</ul>`;
+  }
+  if (key === 'checks') {
+    if (!row.items.length) return '<p>Vereditos vêm só de agências de checagem independentes, com o rótulo e o link originais. O VotoClaro não dá veredito próprio.</p>';
+    return `<ul class="mandate-list">${row.items.map((item) => `<li><q>${escapeHtml(item.claim)}</q><span class="verdict verdict-${escapeHtml(item.verdict.toLowerCase())}">${escapeHtml(item.originalLabel)}, segundo ${escapeHtml(item.agencyName)}</span><small>${item.claimant === 'SELF' ? 'Frase dita pela pessoa' : 'Frase dita por terceiros sobre a pessoa'}${item.saidAt ? ` em ${formatDate(item.saidAt, false)}` : ''}. ${externalLink(item.url, `Ler a checagem (${formatDate(item.checkedAt, false)})`)}</small>${replyHtml(item.reply)}</li>`).join('')}</ul>`;
+  }
+  if (key === 'updated') {
+    return `<ul class="mandate-sources">${row.sources.map((source) => `<li>${externalLink(source.url, source.name)}</li>`).join('')}</ul><p class="mandate-fine"><a href="/methodology.html#mandato">Como o card Mandato é montado</a></p>`;
+  }
+  return '';
+}
+
+function mandateRowSummary(key, row) {
+  if (key === 'updated') return `Gerado em ${formatDate(row.generatedAt)}${row.legislativeFetchedAt ? `, Congresso consultado em ${formatDate(row.legislativeFetchedAt)}` : ''}`;
+  return row.summary || '';
+}
+
+function renderMandate(card) {
+  return `<div class="mandate-rows">${card.order.map((key) => {
+    const row = card.rows[key];
+    return `<details class="mandate-row" data-state="${escapeHtml(String(row.state || '').toLowerCase())}"><summary><span class="mandate-label">${escapeHtml(MANDATE_ROW_LABELS[key])}</span><span class="mandate-value">${escapeHtml(mandateRowSummary(key, row))}</span><span class="mandate-toggle" aria-hidden="true"></span></summary><div class="mandate-body">${mandateRowBody(key, row)}</div></details>`;
+  }).join('')}</div>`;
+}
+
+async function loadMandate(id) {
+  const container = byId('mandateRows');
+  if (!container) return;
+  try {
+    const payload = await requestJson(`/api/v1/candidates/${encodeURIComponent(id)}/mandate`);
+    if (state.activeCandidateId !== String(id)) return;
+    container.innerHTML = renderMandate(payload.data);
+  } catch {
+    container.innerHTML = '<div class="not-published">Não foi possível montar o card Mandato agora. As demais informações oficiais continuam abaixo.</div>';
+  }
 }
 
 async function loadAssetHistory(id) {

@@ -38,8 +38,7 @@
       <p>O provedor de hospedagem pode registrar endereço IP, horário, rota acessada, navegador e códigos de erro para segurança e disponibilidade. Esses registros devem ser mantidos pelo menor prazo operacional possível e não devem ser combinados com preferências eleitorais.</p>
 
       <h2>Contagem de fichas consultadas</h2>
-      <p>Quando a ficha de uma candidatura é aberta, o servidor soma uma unidade a um contador agregado daquela candidatura. Esse contador não guarda identidade, localização, conteúdo da colinha ou identificador do navegador. Ele serve exclusivamente para formar a faixa “Mais consultados” da página inicial.</p>
-      <p>Durante a sessão, o navegador usa <code>sessionStorage</code> para não contar novamente a mesma candidatura. Essa lista temporária contém somente identificadores públicos de candidaturas, não é enviada ao servidor e normalmente é apagada ao encerrar a sessão do navegador.</p>
+      <p>A página inicial não mostra mais a faixa “Mais consultados”, e a interface deixou de enviar a contagem de fichas abertas. Contadores agregados de versões anteriores não guardavam identidade, localização, conteúdo da colinha ou identificador do navegador.</p>
 
       <h2>Cookies e publicidade</h2>
       <p>Esta versão não utiliza publicidade comportamental, pixels de campanha, login social ou cookies de rastreamento. O armazenamento local persistente é usado apenas para a colinha; o armazenamento de sessão é usado para evitar repetir a contagem descrita acima.</p>

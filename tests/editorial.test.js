@@ -82,3 +82,11 @@ test('card junta votos, processo, checagens e promessas por identificador oficia
   assert.equal(card.rows.promises.total, 1);
   assert.doesNotMatch(JSON.stringify(card), /FAKE|escândalo/i);
 });
+
+test('sem resposta da fonte, o card não afirma que não houve votação', () => {
+  const editorial = loadEditorial(fixtures);
+  const silent = buildMandateCard(deputy, { editorial, legislative: { activity: { recentVotes: [] } }, legislativeState: 'AVAILABLE' });
+  assert.equal(silent.rows.votes.state, 'UNAVAILABLE');
+  const answered = buildMandateCard(deputy, { editorial, legislative: { activity: { recentVotes: [], votesAvailable: true } }, legislativeState: 'AVAILABLE' });
+  assert.equal(answered.rows.votes.state, 'EMPTY');
+});

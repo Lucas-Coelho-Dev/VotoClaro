@@ -751,3 +751,227 @@ a { color: var(--blue); }
   .side-column { display: block; }
   .sticky-card { position: static; border: 2px solid #000; box-shadow: none; }
 }
+
+/* ===================================================================
+   Visual 3.0 — "visor da urna"
+   Papel frio, tinta violeta-escura, um violeta para ação e o amarelo de
+   marca-texto só onde o eleitor digita ou escolhe. Sem vermelho e azul
+   (cores de campo político) para estados; estados sempre com texto.
+   O elemento ousado é o visor de dígitos da urna; o resto fica quieto.
+   =================================================================== */
+@font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-display: swap; font-weight: 200 800; src: url(/fonts/bricolage-grotesque-latin-standard-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Bricolage Grotesque"; font-style: normal; font-display: swap; font-weight: 200 800; src: url(/fonts/bricolage-grotesque-latin-ext-standard-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 400; src: url(/fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 700; src: url(/fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 400; src: url(/fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-style: normal; font-display: swap; font-weight: 700; src: url(/fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2) format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+
+:root {
+  --paper: #eef0f6;
+  --ink: #1c1838;
+  --navy: #1c1838;
+  --navy-2: #2e2950;
+  --muted: #514c6b;
+  --line: #d6d3e6;
+  --surface: #ffffff;
+  --surface-soft: #eef0f6;
+  --violet: #5b2ee5;
+  --blue: #5b2ee5;
+  --blue-soft: #eee9fd;
+  --marker: #f6e05e;
+  --green: #0a6e63;
+  --green-soft: #ddf3ef;
+  --amber: #765700;
+  --amber-soft: #fbf1cc;
+  --red: #3b3650;
+  --red-soft: #e6e3ef;
+  --shadow: none;
+  --radius: 18px;
+  --display: "Bricolage Grotesque", "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
+}
+
+body { font-family: "Atkinson Hyperlegible", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--paper); color: var(--ink); }
+h1, h2, h3, h4, h5, .brand strong, .ballot-number, .compare-head, .empty-state strong { font-family: var(--display); font-optical-sizing: auto; }
+:where(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
+a { color: var(--violet); }
+
+/* Rótulos em caixa normal: tirar o "tracking + caixa-alta" de todo rótulo pequeno. */
+.eyebrow, .fact span, .filters label > span, .colinha-slot small, .asset-table th, .compare-label, .ticket-member small,
+.proposal-block > span, .brand small, .source-state, .theme-status, .integrity-stage, .share-comparison-controls label,
+.official-excerpts-label, .plan-point strong, .source-kind, .summary-badge, .integrity-group-heading span, .integrity-alert span,
+.asset-history-card > div span, .law-ai-heading, .theme-digest-heading > span, .theme-explanation-block > span, .plan-objective > span,
+.four-year-impact > span, .proposal-title-row small {
+  text-transform: none; letter-spacing: 0;
+}
+.eyebrow { color: var(--violet); font-size: 13px; font-weight: 700; }
+.fact span, .filters label > span { color: var(--muted); font-size: 12px; font-weight: 400; }
+.brand small { font-size: 12px; color: var(--muted); }
+
+/* Cabeçalho */
+.site-header { background: rgba(238,240,246,.94); border-bottom: 1px solid var(--line); }
+.brand-mark { width: 40px; height: 40px; border-radius: 10px; background: var(--ink); color: var(--marker); font-family: var(--display); font-size: 17px; letter-spacing: 0; }
+.brand strong { font-size: 19px; font-weight: 750; letter-spacing: -.01em; }
+.nav-link { color: var(--muted); font-weight: 700; border-radius: 999px; }
+.nav-link:hover, .nav-link.active { color: var(--ink); background: #fff; }
+.nav-count { background: var(--ink); color: #fff; }
+
+/* Hero: manchete + visor da urna */
+.hero { color: var(--ink); background: var(--paper); border-bottom: 1px solid var(--line); }
+.hero-inner { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 460px); align-items: center; padding: 64px 28px 56px; gap: 56px; }
+.hero h1 { max-width: 12ch; font-size: clamp(42px, 6vw, 78px); font-weight: 800; line-height: .98; letter-spacing: -.035em; color: var(--ink); }
+.hero-copy { max-width: 46ch; margin-top: 22px; color: var(--muted); font-size: 19px; line-height: 1.5; }
+.ballot-visor { padding: 26px 24px 22px; border-radius: 24px; color: #fff; background: var(--ink); }
+.ballot-visor label { display: block; font-family: var(--display); font-size: 20px; font-weight: 650; line-height: 1.25; }
+.visor-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: stretch; margin-top: 18px; }
+.visor-field { position: relative; min-width: 0; }
+.visor-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; height: 76px; }
+.visor-cells span { display: grid; place-items: center; border: 2px solid #4b4570; border-radius: 12px; background: #2a2550; font-family: var(--display); font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+.visor-input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 12px; padding: 0; color: transparent; caret-color: transparent; background: transparent; font-size: 16px; }
+.visor-input:focus, .visor-input:focus-visible { outline: none; }
+.visor-field:focus-within .visor-cells { border-radius: 14px; }
+.visor-field:focus-within .visor-cells span.is-next, .visor-field:focus-within .visor-cells:not(:has(.is-next)) span:last-child { border-color: var(--marker); box-shadow: 0 0 0 2px var(--marker); }
+.visor-confirm { min-width: 112px; border: 0; border-radius: 12px; padding: 0 18px; color: var(--ink); background: var(--marker); font-family: var(--display); font-size: 17px; font-weight: 750; }
+.visor-confirm:hover { background: #fbe97e; }
+.visor-hint { margin: 14px 0 0; color: #c9c5df; font-size: 14px; }
+.visor-hint span { color: #fff; font-weight: 700; }
+
+/* Superfícies e cartões: borda, sem sombra cinza, sem gradiente. */
+.colinha-progress, .colinha-progress.complete { border: 1px solid var(--line); background: #fff; box-shadow: none; }
+.colinha-progress-icon { background: var(--ink); color: var(--marker); border-radius: 12px; }
+.colinha-progress.complete .colinha-progress-icon { background: var(--green); color: #fff; }
+.colinha-progress-copy > strong { font-family: var(--display); font-size: 19px; }
+.progress-track { background: #e2e0ec; }
+.progress-track span { background: var(--violet); }
+.section-heading h2 { font-size: 34px; font-weight: 750; letter-spacing: -.02em; }
+.location-assist { border-color: var(--line); background: #fff; }
+.filters { border-color: var(--line); box-shadow: none; border-radius: 20px; }
+.filters input, .filters select { border-color: var(--line); border-radius: 10px; }
+.filters input:focus, .filters select:focus { border-color: var(--violet); box-shadow: 0 0 0 3px var(--blue-soft); }
+.primary-button { border-color: var(--violet); background: var(--violet); border-radius: 999px; padding: 0 20px; }
+.primary-button:hover { background: #4a21cc; }
+.secondary-button { border-color: var(--ink); color: var(--ink); border-radius: 999px; padding: 0 20px; }
+.secondary-button:hover { background: #fff; border-color: var(--violet); color: var(--violet); }
+.candidate-card { border-radius: 18px; transition: border-color .15s ease; }
+.candidate-card:hover { transform: none; border-color: var(--ink); box-shadow: none; }
+.candidate-ident h3 { font-family: var(--display); font-size: 18px; font-weight: 700; }
+.ballot-number { color: var(--ink); font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.avatar { border-radius: 14px; background: #e4e2ef; color: var(--ink); }
+.party-mark-image { background: var(--paper); }
+.meta-pill { background: var(--paper); color: var(--ink); }
+.ideology-pill { border-color: var(--line); background: #fff; color: var(--muted); }
+.ticket-line { border-left-color: var(--violet); background: var(--paper); color: var(--ink); }
+.candidate-actions button { font-size: 13px; }
+.candidate-actions button:hover, .candidate-actions button.selected { color: var(--violet); background: var(--blue-soft); }
+.official-line { color: var(--green); }
+.sticky-card { box-shadow: none; border-radius: 20px; }
+.card-heading h2 { font-family: var(--display); font-size: 24px; }
+.colinha-slot { border-color: #c3bfd8; background: var(--paper); }
+.colinha-slot.filled { border-color: var(--ink); background: #fff; box-shadow: inset 4px 0 0 var(--marker); }
+.colinha-slot small { font-size: 12px; }
+.local-pill { color: var(--ink); background: var(--marker); }
+.empty-state, .compare-empty, .popular-empty, .not-published { border-color: #c3bfd8; }
+.method-note { background: #f4f3fa; color: var(--muted); }
+
+/* Estados: texto sempre presente; sem vermelho/azul. */
+.status-approved { color: var(--green); background: var(--green-soft); }
+.status-pending, .status-sub_judice { color: var(--amber); background: var(--amber-soft); }
+.status-denied, .status-cancelled, .status-not_admitted { color: #fff; background: var(--red); }
+.status-withdrawn, .status-deceased, .status-unmapped { color: var(--ink); background: #e4e2ef; }
+.status-pill, .meta-pill, .local-pill { font-size: 12px; font-weight: 700; }
+
+/* Ficha */
+.candidate-dialog { background: var(--paper); }
+.detail-hero { color: var(--ink); background: var(--paper); padding: 40px 64px 8px 28px; }
+.detail-hero h2 { margin-top: 8px; font-size: clamp(30px, 4.4vw, 48px); font-weight: 800; letter-spacing: -.03em; line-height: 1.02; }
+.detail-hero p { color: var(--muted); font-size: 15px; }
+.detail-hero .avatar { width: 104px; height: 104px; border: 2px solid var(--ink); border-radius: 20px; }
+.detail-hero .party-mark-image { background: #fff; border: 1px solid var(--line); }
+.detail-number { display: flex; gap: 6px; margin-top: 14px; }
+.detail-number span { width: 44px; height: 54px; display: grid; place-items: center; border-radius: 10px; color: #fff; background: var(--ink); font-family: var(--display); font-size: 30px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.detail-number-missing { font-size: 13px; }
+.detail-body { background: transparent; }
+.provenance-banner { border-color: var(--line); color: var(--ink); background: #fff; font-weight: 700; }
+.detail-section h3 { font-family: var(--display); font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.fact { border-color: var(--line); border-radius: 14px; }
+.fact strong { font-size: 15px; color: var(--ink); }
+.dialog-close, .dialog-close.dialog-back { border-color: var(--ink); color: var(--ink); }
+
+/* Card Mandato */
+.mandate-card { margin-top: 8px; border: 2px solid var(--ink); border-radius: 24px; background: #fff; overflow: hidden; }
+.mandate-card-head { padding: 22px 24px 14px; }
+.mandate-card-head h3 { margin: 0; font-family: var(--display); font-size: 30px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
+.mandate-card-head p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.mandate-card .mini-loading { margin: 0 24px 22px; }
+.mandate-rows { border-top: 1px solid var(--line); }
+.mandate-row { border-bottom: 1px solid var(--line); }
+.mandate-row:last-child { border-bottom: 0; }
+.mandate-row > summary { display: grid; grid-template-columns: 176px minmax(0, 1fr) 28px; gap: 16px; align-items: center; min-height: 60px; padding: 12px 24px; cursor: pointer; list-style: none; }
+.mandate-row > summary::-webkit-details-marker { display: none; }
+.mandate-row > summary:hover { background: #f7f6fc; }
+.mandate-label { font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--ink); }
+.mandate-value { font-size: 16px; color: var(--ink); }
+.mandate-row[data-state="none"] .mandate-value, .mandate-row[data-state="empty"] .mandate-value,
+.mandate-row[data-state="not_tracked"] .mandate-value, .mandate-row[data-state="not_applicable"] .mandate-value,
+.mandate-row[data-state="unavailable"] .mandate-value { color: var(--muted); }
+.mandate-toggle { position: relative; width: 28px; height: 28px; border: 1.5px solid var(--ink); border-radius: 50%; }
+.mandate-toggle::before, .mandate-toggle::after { content: ""; position: absolute; top: 50%; left: 50%; width: 11px; height: 1.5px; background: var(--ink); transform: translate(-50%, -50%); transition: transform .18s ease; }
+.mandate-toggle::after { transform: translate(-50%, -50%) rotate(90deg); }
+.mandate-row[open] .mandate-toggle::after { transform: translate(-50%, -50%) rotate(0deg); }
+.mandate-body { padding: 0 24px 20px calc(24px + 176px + 16px); font-size: 15px; line-height: 1.55; }
+.mandate-body p { margin: 0 0 10px; max-width: 70ch; }
+.mandate-fine { color: var(--muted); font-size: 13px; }
+.mandate-notice { padding: 10px 12px; border-left: 3px solid var(--ink); background: var(--paper); }
+.mandate-list, .vote-list, .mandate-sources { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.mandate-list > li { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.mandate-list q { font-size: 16px; font-weight: 700; }
+.mandate-list small { color: var(--muted); font-size: 13px; }
+.state-chip, .vote-chip, .verdict { width: max-content; max-width: 100%; padding: 4px 10px; border: 1.5px solid var(--ink); border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ink); background: #fff; }
+.verdict-confirmed { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+.verdict-imprecise { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
+.verdict-false { color: #fff; background: var(--ink); }
+.verdict-no_evidence { border-style: dashed; color: var(--muted); }
+.stage-list { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.mandate-reply { margin: 6px 0 0; padding: 10px 12px; border-left: 3px solid var(--violet); background: var(--blue-soft); }
+.mandate-reply p { margin: 4px 0; }
+.vote-item { border: 1px solid var(--line); border-radius: 14px; }
+.vote-item > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.vote-item > summary::-webkit-details-marker { display: none; }
+.vote-matter { font-family: var(--display); font-size: 17px; font-weight: 750; }
+.vote-result { color: var(--muted); font-size: 14px; }
+.vote-detail { padding: 0 14px 14px; }
+.vote-line { padding: 10px 0; border-top: 1px solid var(--line); }
+.vote-line > span { display: block; font-family: var(--display); font-size: 14px; font-weight: 700; }
+.vote-line p { margin: 2px 0 0; }
+.vote-line small { font-size: 13px; }
+.vote-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+
+/* Rodapé */
+.site-footer { background: var(--ink); color: #c9c5df; }
+
+@media (max-width: 900px) {
+  .hero-inner { grid-template-columns: 1fr; padding: 40px 20px 36px; gap: 28px; }
+}
+@media (max-width: 640px) {
+  .site-header { background: var(--paper); }
+  .hero h1 { font-size: clamp(38px, 11vw, 48px); }
+  .hero-copy { font-size: 17px; }
+  .ballot-visor { padding: 20px 16px 18px; border-radius: 20px; }
+  .visor-row { grid-template-columns: 1fr; }
+  .visor-cells { height: 64px; gap: 6px; }
+  .visor-cells span { font-size: 32px; }
+  .visor-confirm { min-height: 52px; }
+  .detail-hero { padding: 64px 18px 4px; }
+  .detail-hero .avatar { width: 76px; height: 76px; }
+  .detail-number span { width: 38px; height: 46px; font-size: 26px; }
+  .mandate-card { border-radius: 20px; }
+  .mandate-card-head { padding: 18px 16px 12px; }
+  .mandate-row > summary { grid-template-columns: minmax(0, 1fr) 28px; gap: 4px 12px; padding: 12px 16px; }
+  .mandate-label { grid-column: 1; font-size: 14px; color: var(--muted); }
+  .mandate-value { grid-column: 1; grid-row: 2; font-size: 15px; }
+  .mandate-toggle { grid-column: 2; grid-row: 1 / span 2; }
+  .mandate-body { padding: 0 16px 18px; }
+  .vote-sides { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mandate-toggle::before, .mandate-toggle::after, .candidate-card { transition: none; }
+}

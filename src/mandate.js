@@ -104,10 +104,11 @@ function votesRow(candidate, legislative, legislativeState, propositions) {
   }
   const votes = (legislative.activity?.recentVotes || []).filter((vote) => vote.matter).slice(0, 5);
   if (!votes.length) {
-    const noSource = legislative.activity?.votesAvailable === false;
+    // Só afirma "nenhuma votação" quando a fonte respondeu; sem resposta, diz que está indisponível.
+    const sourceAnswered = legislative.activity?.votesAvailable === true;
     return {
-      state: noSource ? 'UNAVAILABLE' : 'EMPTY',
-      summary: noSource ? 'Votos do Senado indisponíveis na fonte oficial agora' : 'Nenhuma votação nominal de PEC, MP, PLP ou PL nos últimos 90 dias',
+      state: sourceAnswered ? 'EMPTY' : 'UNAVAILABLE',
+      summary: sourceAnswered ? 'Nenhuma votação nominal de PEC, MP, PLP ou PL no período consultado' : 'Fonte oficial de votações não respondeu agora; tente mais tarde',
       items: [],
     };
   }
